@@ -1,11 +1,12 @@
 import { applyDecorators, type Type } from "@nestjs/common";
 import { ApiExtraModels, ApiOkResponse, getSchemaPath } from "@nestjs/swagger";
 
+import type { DocDecorator } from "src/decorators/DocDecorator";
 import { TypedResponse } from "src/types/apiResponses.types";
 
 export const APIDocTypedManyResponseDecorator = <DataDto extends Type<unknown>>(
   dataDto: DataDto,
-): ReturnType<typeof applyDecorators> =>
+): DocDecorator =>
   applyDecorators(
     ApiExtraModels(TypedResponse, dataDto),
     ApiOkResponse({
