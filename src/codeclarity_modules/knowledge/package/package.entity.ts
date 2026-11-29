@@ -70,6 +70,13 @@ export class Package {
   @Expose()
   time!: Date;
 
+  @Column("timestamptz", {
+    nullable: true,
+  })
+  @ApiProperty()
+  @Expose()
+  fetched_at!: Date | null;
+
   @Column("simple-array", {
     nullable: true,
   })

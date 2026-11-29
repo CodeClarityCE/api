@@ -10,6 +10,7 @@ describe("Package Entity", () => {
         homepage: "https://expressjs.com/",
         latest_version: "4.18.2",
         time: new Date("2023-01-01T00:00:00Z"),
+        fetched_at: null,
         keywords: ["framework", "web", "middleware", "server"],
         source: {
           type: "git",
@@ -55,6 +56,7 @@ describe("Package Entity", () => {
         homepage: null as any,
         latest_version: "1.0.0",
         time: null as any,
+        fetched_at: null,
         keywords: null as any,
         source: null as any,
         license: null as any,
@@ -81,6 +83,7 @@ describe("Package Entity", () => {
         homepage: "https://github.com/DefinitelyTyped/DefinitelyTyped",
         latest_version: "20.10.5",
         time: new Date("2023-12-01T00:00:00Z"),
+        fetched_at: null,
         keywords: ["node", "typescript", "types"],
         source: {
           type: "git",
@@ -105,6 +108,7 @@ describe("Package Entity", () => {
         homepage: null as any,
         latest_version: "2.0.0",
         time: new Date("2023-06-15T12:30:45Z"),
+        fetched_at: null,
         keywords: ["license", "complex"],
         source: null as any,
         license: "SEE LICENSE IN LICENSE.txt",
@@ -138,6 +142,7 @@ describe("Package Entity", () => {
         homepage: null as any,
         latest_version: "1.5.0",
         time: null as any,
+        fetched_at: null,
         keywords: [
           "javascript",
           "typescript",
@@ -176,6 +181,7 @@ describe("Package Entity", () => {
         homepage: "https://example.com",
         latest_version: "3.1.4",
         time: new Date("2023-09-20T08:15:30Z"),
+        fetched_at: null,
         keywords: ["extra", "metadata"],
         source: {
           type: "git",
@@ -454,6 +460,7 @@ describe("Package Entity", () => {
         homepage: null as any,
         latest_version: "2.0.0",
         time: null as any,
+        fetched_at: null,
         keywords: null as any,
         source: null as any,
         license: "MIT",
@@ -495,6 +502,7 @@ describe("Package Entity", () => {
         homepage: "c".repeat(255), // Max homepage length
         latest_version: "d".repeat(255), // Max version length
         time: new Date(),
+        fetched_at: null,
         keywords: ["keyword1", "keyword2"],
         source: null as any,
         license: "e".repeat(50), // Max license length
@@ -518,6 +526,7 @@ describe("Package Entity", () => {
         homepage: null as any,
         latest_version: "1.0.0",
         time: new Date("2023-12-25T10:30:45.123Z"),
+        fetched_at: null,
         keywords: null as any,
         source: null as any,
         license: null as any,
@@ -547,6 +556,7 @@ describe("Package Entity", () => {
         homepage: null as any,
         latest_version: "1.0.0",
         time: null as any,
+        fetched_at: null,
         keywords: keywordArray,
         source: null as any,
         license: null as any,
@@ -569,6 +579,7 @@ describe("Package Entity", () => {
         homepage: null as any,
         latest_version: "1.0.0",
         time: null as any,
+        fetched_at: null,
         keywords: null as any,
         source: {
           type: "git",

@@ -286,6 +286,7 @@ describe("SbomUtilsService", () => {
         licenses: [{ type: "MIT", url: "https://opensource.org/licenses/MIT" }],
         source: { type: "npm", url: "https://npmjs.com/package/test-package" },
         time: new Date("2023-01-15T00:00:00Z"),
+        fetched_at: null,
         keywords: ["test"],
         extra: {},
         versions: [
