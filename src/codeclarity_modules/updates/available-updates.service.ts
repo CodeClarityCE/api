@@ -7,12 +7,16 @@ import { MemberRole } from "src/base_modules/organizations/memberships/orgMember
 import { MembershipsRepository } from "src/base_modules/shared/repositories";
 
 import { declaredDependencies } from "./declared-dependencies";
+import { heldRows } from "./held-rows";
 import { packageKey, publishedVersions } from "./published-versions";
+import { splitHeld } from "./update-holds";
+import { UpdateHoldsService } from "./update-holds.service";
 import { compareRows, updateRows, type WorkspaceUpdate } from "./update-rows";
 import { updateTargets } from "./update-targets";
-import type {
-  AvailableUpdatesList,
-  AvailableUpdatesQuery,
+import {
+  type AvailableUpdatesList,
+  type AvailableUpdatesQuery,
+  UpdatesTab,
 } from "./updates.types";
 
 /**
@@ -25,6 +29,7 @@ export class AvailableUpdatesService {
     private readonly membershipsRepository: MembershipsRepository,
     @InjectDataSource("codeclarity") private readonly dataSource: DataSource,
     @InjectDataSource("knowledge") private readonly knowledge: DataSource,
+    private readonly holds: UpdateHoldsService,
   ) {}
 
   /**
@@ -47,9 +52,10 @@ export class AvailableUpdatesService {
       orgId,
       query.project_id,
     );
-    const [versions, minimumAge] = await Promise.all([
+    const [versions, minimumAge, holds] = await Promise.all([
       publishedVersions(this.knowledge, declared),
       this.minimumReleaseAge(orgId),
+      this.holds.forOrganization(orgId),
     ]);
     const now = new Date();
     const items: WorkspaceUpdate[] = declared.flatMap((dependency) =>
@@ -61,7 +67,11 @@ export class AvailableUpdatesService {
       ).map((target) => ({ dependency, target })),
     );
 
-    const rows = updateRows(items).sort(compareRows);
+    // Held updates leave the other tabs for the Held tab.
+    const { free, held } = splitHeld(items, holds, now);
+    const rows = (
+      query.tab === UpdatesTab.Held ? heldRows(held) : updateRows(free)
+    ).sort(compareRows);
     return { rows: query.limit ? rows.slice(0, query.limit) : rows };
   }
 

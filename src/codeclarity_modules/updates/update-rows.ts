@@ -124,6 +124,7 @@ export function updateRows(items: WorkspaceUpdate[]): AvailableUpdate[] {
       ),
       project_count: projects.length,
       projects,
+      hold: null,
     };
   });
 }

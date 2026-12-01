@@ -1,11 +1,18 @@
 import { Module } from "@nestjs/common";
 
+import { OrganizationsModule } from "src/base_modules/organizations/organizations.module";
+
 import { AvailableUpdatesService } from "./available-updates.service";
+import { UpdateHoldsController } from "./update-holds.controller";
+import { UpdateHoldsService } from "./update-holds.service";
 import { UpdatesController } from "./updates.controller";
 
 /** The organization's available updates (see "Available update" in GLOSSARY.md). */
 @Module({
-  providers: [AvailableUpdatesService],
-  controllers: [UpdatesController],
+  imports: [
+    OrganizationsModule, // For OrganizationLoggerService
+  ],
+  providers: [AvailableUpdatesService, UpdateHoldsService],
+  controllers: [UpdatesController, UpdateHoldsController],
 })
 export class UpdatesModule {}
