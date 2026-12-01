@@ -4,7 +4,7 @@ import type { PublishedVersion } from "./update-targets";
 import { UpdateEcosystem } from "./updates.types";
 
 /** The knowledge `package.language` of each ecosystem. */
-const LANGUAGE_OF: Record<UpdateEcosystem, string> = {
+export const LANGUAGE_OF: Record<UpdateEcosystem, string> = {
   [UpdateEcosystem.Npm]: "javascript",
   [UpdateEcosystem.Packagist]: "php",
 };
