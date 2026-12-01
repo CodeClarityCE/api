@@ -9,6 +9,11 @@ import { MembershipsRepository } from "src/base_modules/shared/repositories";
 import { declaredDependencies } from "./declared-dependencies";
 import { packageKey, publishedVersions } from "./published-versions";
 import { compareRows, updateRows, type WorkspaceUpdate } from "./update-rows";
+import {
+  staleProjects,
+  versionsFetchedOn,
+  withSignals,
+} from "./update-signals";
 import { updateTargets } from "./update-targets";
 import type {
   AvailableUpdatesList,
@@ -47,9 +52,11 @@ export class AvailableUpdatesService {
       orgId,
       query.project_id,
     );
-    const [versions, minimumAge] = await Promise.all([
+    const [versions, minimumAge, stale, versionsAsOf] = await Promise.all([
       publishedVersions(this.knowledge, declared),
       this.minimumReleaseAge(orgId),
+      staleProjects(this.dataSource, orgId),
+      versionsFetchedOn(this.knowledge, declared),
     ]);
     const now = new Date();
     const items: WorkspaceUpdate[] = declared.flatMap((dependency) =>
@@ -61,8 +68,13 @@ export class AvailableUpdatesService {
       ).map((target) => ({ dependency, target })),
     );
 
-    const rows = updateRows(items).sort(compareRows);
-    return { rows: query.limit ? rows.slice(0, query.limit) : rows };
+    const rows = withSignals(updateRows(items), declared, stale, now).sort(
+      compareRows,
+    );
+    return {
+      rows: query.limit ? rows.slice(0, query.limit) : rows,
+      versions_as_of: versionsAsOf,
+    };
   }
 
   /** The minimum release age in days that applies to each project of the organization. */
