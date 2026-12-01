@@ -66,7 +66,8 @@ interface FollowerAccessOptions {
 }
 
 // The package follower's role and the least it needs: connect to every database (the service
-// base pings them all), import packages into knowledge, and record the import on the analysis.
+// base pings them all), import packages into knowledge, record the import on the analysis, and read
+// current analyses' SBOM results for the daily refresh.
 export function followerAccess({
   role,
   serviceRole,
@@ -88,6 +89,10 @@ export function followerAccess({
       usage,
       // A failed import also sets failure_reason, keeping one already there.
       `GRANT SELECT (id, status, config, failure_reason), UPDATE (status, config, failure_reason) ON "analysis" TO ${follower}`,
+      // The daily refresh reads each project's current analysis and its SBOM results.
+      `GRANT SELECT ("projectId", branch, created_on, vulnerability_instances_stored_on, vulnerability_instances_have_results) ON "analysis" TO ${follower}`,
+      `GRANT SELECT (id, default_branch) ON "project" TO ${follower}`,
+      `GRANT SELECT ("analysisId", plugin, result) ON "result" TO ${follower}`,
     ],
     knowledge: [
       ensureRole,
