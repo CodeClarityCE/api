@@ -30,6 +30,11 @@ const licenseChanged = ({ resolved, target }: ImpactSignals): boolean =>
   target?.license !== undefined &&
   resolved.license !== target.license;
 
+// The npm importer records `has_install_script`; a version without it gives no signal.
+const addsInstallScripts = ({ resolved, target }: ImpactSignals): boolean =>
+  resolved?.extra["has_install_script"] === false &&
+  target?.extra["has_install_script"] === true;
+
 /** Each reason with the level it sets; a new signal is one more entry. */
 const IMPACT_RULES: ImpactRule[] = [
   {
@@ -41,6 +46,11 @@ const IMPACT_RULES: ImpactRule[] = [
     reason: ImpactReason.LicenseChange,
     level: ImpactLevel.High,
     applies: licenseChanged,
+  },
+  {
+    reason: ImpactReason.InstallScripts,
+    level: ImpactLevel.High,
+    applies: addsInstallScripts,
   },
   {
     reason: ImpactReason.VulnerableTarget,
