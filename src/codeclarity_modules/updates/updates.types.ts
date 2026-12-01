@@ -7,6 +7,8 @@ export enum UpdatesTab {
   Eligible = "eligible",
   /** Updates whose newer versions are all younger than the minimum release age */
   TooNew = "too_new",
+  /** Updates an active hold keeps out of the other tabs */
+  Held = "held",
 }
 
 /** What a row of the list updates. */
@@ -183,6 +185,63 @@ export class TooNewNote {
   eligible_on!: Date;
 }
 
+/** What a hold's bound is: after it, the held update comes back. */
+export enum HoldBoundKind {
+  /** The held version only: a later target comes back */
+  Version = "version",
+  /** Every target in the held version's major line, from the held version on */
+  Major = "major",
+  /** Every target from the held version on, until the date */
+  Date = "date",
+}
+
+/** An active hold, as a row of the Held tab shows it. */
+export class UpdateHoldView {
+  @ApiProperty()
+  id!: string;
+
+  /** Null when the hold applies to every project of the organization */
+  @ApiProperty({ nullable: true, type: String })
+  project_id!: string | null;
+
+  @ApiProperty({ nullable: true, type: String })
+  project_name!: string | null;
+
+  /** Null for an update group hold */
+  @ApiProperty({ nullable: true, type: String })
+  package!: string | null;
+
+  @ApiProperty({ nullable: true, enum: UpdateEcosystem })
+  ecosystem!: UpdateEcosystem | null;
+
+  /** Null for a package hold */
+  @ApiProperty({ nullable: true, type: String })
+  update_group_id!: string | null;
+
+  @ApiProperty()
+  held_version!: string;
+
+  @ApiProperty({ enum: HoldBoundKind })
+  bound_kind!: HoldBoundKind;
+
+  /** Set only for a date bound */
+  @ApiProperty({ nullable: true, type: Date })
+  bound_date!: Date | null;
+
+  @ApiProperty()
+  reason!: string;
+
+  @ApiProperty({ nullable: true, type: String })
+  external_url!: string | null;
+
+  /** Null once the author's account is deleted */
+  @ApiProperty({ nullable: true, type: String })
+  created_by_name!: string | null;
+
+  @ApiProperty()
+  created_on!: Date;
+}
+
 /** One update across the organization's projects: one package, target kind and target version. */
 export class AvailableUpdate {
   /** Stable across requests while the row's package and target stay the same */
@@ -241,6 +300,10 @@ export class AvailableUpdate {
   /** By project name */
   @ApiProperty({ type: [AvailableUpdateProject] })
   projects!: AvailableUpdateProject[];
+
+  /** The hold keeping the row in the Held tab; null in the other tabs */
+  @ApiProperty({ nullable: true, type: UpdateHoldView })
+  hold!: UpdateHoldView | null;
 }
 
 export class AvailableUpdatesList {

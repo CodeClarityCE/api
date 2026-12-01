@@ -9,8 +9,9 @@ import { RemediationsService } from "src/codeclarity_modules/remediations/remedi
 
 import { declaredDependencies } from "./declared-dependencies";
 import { packageKey, publishedVersions } from "./published-versions";
-import { tabOrder, tabUpdates } from "./tab-updates";
+import { tabOrder, tabRows, tabUpdates } from "./tab-updates";
 import { loadUpdateDetails } from "./update-details";
+import { UpdateHoldsService } from "./update-holds.service";
 import { updateRows, type WorkspaceUpdate } from "./update-rows";
 import {
   staleProjects,
@@ -18,6 +19,7 @@ import {
   withSignals,
 } from "./update-signals";
 import type {
+  AvailableUpdate,
   AvailableUpdatesList,
   AvailableUpdatesQuery,
 } from "./updates.types";
@@ -32,6 +34,7 @@ export class AvailableUpdatesService {
     private readonly membershipsRepository: MembershipsRepository,
     @InjectDataSource("codeclarity") private readonly dataSource: DataSource,
     @InjectDataSource("knowledge") private readonly knowledge: DataSource,
+    private readonly holds: UpdateHoldsService,
     private readonly remediations: RemediationsService,
   ) {}
 
@@ -55,12 +58,14 @@ export class AvailableUpdatesService {
       orgId,
       query.project_id,
     );
-    const [versions, minimumAge, stale, versionsAsOf] = await Promise.all([
-      publishedVersions(this.knowledge, declared),
-      this.minimumReleaseAge(orgId),
-      staleProjects(this.dataSource, orgId),
-      versionsFetchedOn(this.knowledge, declared),
-    ]);
+    const [versions, minimumAge, stale, versionsAsOf, holds] =
+      await Promise.all([
+        publishedVersions(this.knowledge, declared),
+        this.minimumReleaseAge(orgId),
+        staleProjects(this.dataSource, orgId),
+        versionsFetchedOn(this.knowledge, declared),
+        this.holds.forOrganization(orgId),
+      ]);
     const now = new Date();
     const items: WorkspaceUpdate[] = declared.flatMap((dependency) =>
       tabUpdates(
@@ -78,12 +83,11 @@ export class AvailableUpdatesService {
       orgId,
       items,
     );
-    const rows = withSignals(
-      updateRows(items, describe),
-      declared,
-      stale,
-      now,
-    ).sort(tabOrder(query.tab));
+    const build = (some: WorkspaceUpdate[]): AvailableUpdate[] =>
+      withSignals(updateRows(some, describe), declared, stale, now);
+    const rows = tabRows(query.tab, items, holds, now, build).sort(
+      tabOrder(query.tab),
+    );
     return {
       rows: query.limit ? rows.slice(0, query.limit) : rows,
       versions_as_of: versionsAsOf,
