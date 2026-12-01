@@ -14,7 +14,7 @@ const beforeBoundDate = (
 ): boolean => hold.bound_date !== null && now < hold.bound_date;
 
 /** True when the hold's bound, from `held`, still covers an update to `target`. */
-export function boundCovers(
+function boundCovers(
   hold: Pick<UpdateHoldView, "bound_kind" | "bound_date">,
   held: string,
   target: string,
@@ -35,7 +35,7 @@ export function boundCovers(
  * The active hold on a dependency's update to `target`, if any: a hold on this project
  * wins over one on every project, then the oldest.
  */
-export function holdOn(
+function holdOn(
   holds: UpdateHoldView[],
   dependency: Pick<DeclaredDependency, "project_id" | "ecosystem" | "name">,
   target: string,
@@ -68,7 +68,7 @@ function firstHold(a: UpdateHoldView, b: UpdateHoldView): number {
  * covers each member's target from that member's held version. A member the hold does not
  * name escapes a version or major bound; a date bound holds the whole group until its date.
  */
-export function groupHoldOn(
+function groupHoldOn(
   holds: UpdateHoldView[],
   groupId: string,
   projectId: string,
