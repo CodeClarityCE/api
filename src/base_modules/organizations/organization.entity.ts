@@ -70,6 +70,12 @@ export class Organization {
   @Column({ type: "integer", default: 14 })
   freshness_threshold_days!: number;
 
+  /** Days a version must have been published before an update to it is eligible */
+  @ApiProperty()
+  @Expose()
+  @Column({ type: "integer", default: 2 })
+  minimum_release_age_days!: number;
+
   /** Whether new tickets get due dates from the service level targets */
   @ApiProperty()
   @Expose()
