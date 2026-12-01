@@ -81,7 +81,7 @@ describe("Update holds (e2e)", () => {
   });
 
   const updates = async (
-    tab: "eligible" | "held",
+    tab: "eligible" | "too_new" | "held",
     token = user.accessToken,
   ): Promise<UpdateRow[]> => {
     const response = await testHelper.makeAuthenticatedRequest(
@@ -291,6 +291,24 @@ describe("Update holds (e2e)", () => {
       "lodash 4.17.21: api, web",
     ]);
     expect(await updates("held")).toEqual([]);
+  });
+
+  it("moves a held update out of the Too new tab into the Held tab", async () => {
+    await twoProjectsOnLodash();
+    // Every newer lodash is too new; 4.17.21 becomes eligible first.
+    await testHelper
+      .getDataSource()
+      .query(`UPDATE organization SET minimum_release_age_days = 30`);
+    expect(summary(await updates("too_new"))).toEqual([
+      "lodash 4.17.21: api, web",
+    ]);
+
+    await placeHold({ held_version: "4.17.21" });
+
+    expect(await updates("too_new")).toEqual([]);
+    const held = await updates("held");
+    expect(summary(held)).toEqual(["lodash 4.17.21: api, web"]);
+    expect(held[0]!.hold).toMatchObject({ held_version: "4.17.21" });
   });
 
   it("prefers a project's own hold over the organization's", async () => {
