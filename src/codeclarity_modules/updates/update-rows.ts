@@ -50,10 +50,12 @@ export interface RowDescriber {
   ): Pick<AvailableUpdateMember, "changelog_url" | "new_dependencies">;
 }
 
-// The row a workspace update belongs to: package, target kind and target version, or group and target kind.
+// The row a workspace update belongs to: package, target kind and target version, or group, ecosystem and target kind.
 const rowKey = ({ dependency, target, group }: WorkspaceUpdate): string =>
   group
-    ? [UpdateRowKind.Group, group.id, target.kind].join(":")
+    ? [UpdateRowKind.Group, group.id, dependency.ecosystem, target.kind].join(
+        ":",
+      )
     : [
         UpdateRowKind.Package,
         dependency.ecosystem,
@@ -158,7 +160,7 @@ function projectsOf(items: WorkspaceUpdate[]): UnsignalledRow["projects"] {
 
 /**
  * One row per package, target kind and target version across projects; an update group's
- * packages share one row per target kind, with a member per package and target version.
+ * packages share one row per ecosystem and target kind, with a member per package and target version.
  */
 export function updateRows(
   items: WorkspaceUpdate[],

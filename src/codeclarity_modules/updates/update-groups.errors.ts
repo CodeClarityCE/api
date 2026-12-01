@@ -1,5 +1,8 @@
 import { PublicAPIError } from "src/types/error.types";
 
+import type { PackageName } from "./update-group-patterns";
+import type { UpdateEcosystem } from "./updates.types";
+
 const errorMessages = {
   UpdateGroupOverlap:
     "A pattern of this group claims a package another update group already claims.",
@@ -9,21 +12,23 @@ const errorMessages = {
     "This package belongs to an update group. Hold the whole group, or take the package out of the group first.",
 } satisfies Record<string, string>;
 
-/** Saving the group would put a package in two groups; names the package and the other group. */
+/** Saving the group would put a package in two groups; names the package, its ecosystem and the other group. */
 export class UpdateGroupOverlap extends PublicAPIError {
   static readonly errorCode = "UpdateGroupOverlap";
   static errorMessage = errorMessages[UpdateGroupOverlap.errorCode];
   static statusCode = 409;
   package_name: string;
+  ecosystem: UpdateEcosystem;
   group_name: string;
-  constructor(packageName: string, groupName: string, cause?: unknown) {
+  constructor(pkg: PackageName, groupName: string, cause?: unknown) {
     super(
       UpdateGroupOverlap.errorCode,
-      `The package ${packageName} is already in the update group ${groupName}.`,
+      `The ${pkg.ecosystem} package ${pkg.name} is already in the update group ${groupName}.`,
       UpdateGroupOverlap.statusCode,
       cause,
     );
-    this.package_name = packageName;
+    this.package_name = pkg.name;
+    this.ecosystem = pkg.ecosystem;
     this.group_name = groupName;
   }
 }

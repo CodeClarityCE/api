@@ -192,10 +192,10 @@ export class UpdateHoldsService {
     if (body.update_group_id) {
       return this.groups.find(orgId, body.update_group_id);
     }
-    const claimed = groupOf(
-      await this.groups.forOrganization(orgId),
-      body.package!,
-    );
+    const claimed = groupOf(await this.groups.forOrganization(orgId), {
+      ecosystem: body.ecosystem!,
+      name: body.package!,
+    });
     if (claimed) throw new UpdateGroupMemberHold(body.package!, claimed.name);
     return null;
   }

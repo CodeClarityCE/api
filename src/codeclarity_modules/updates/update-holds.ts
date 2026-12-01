@@ -97,11 +97,11 @@ export function groupHoldOn(
   );
 }
 
-/** Which share of a row an update is: a group's per project and target kind, else the update itself. */
+/** Which share of a row an update is: a group's per ecosystem, project and target kind, else the update itself. */
 export function shareKey(item: WorkspaceUpdate): string {
   const { dependency, target, group } = item;
   return group
-    ? `group:${group.id}:${target.kind}:${dependency.project_id}`
+    ? `group:${group.id}:${dependency.ecosystem}:${target.kind}:${dependency.project_id}`
     : `package:${dependency.project_id}:${dependency.workspace}:${dependency.ecosystem}:${dependency.name}:${target.kind}`;
 }
 

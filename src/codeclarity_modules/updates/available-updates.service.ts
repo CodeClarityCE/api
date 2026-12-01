@@ -77,7 +77,7 @@ export class AvailableUpdatesService {
         versions.get(packageKey(dependency.ecosystem, dependency.name)) ?? [],
         minimumAge(dependency.project_id),
         now,
-        groupOf(groups, dependency.name),
+        groupOf(groups, dependency),
       ),
     );
     const selected = tabItems(query.tab, updates, holds, now);

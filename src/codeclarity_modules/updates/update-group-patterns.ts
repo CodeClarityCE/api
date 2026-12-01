@@ -1,4 +1,5 @@
-import { type UpdateEcosystem } from "./updates.types";
+import { packageKey } from "./published-versions";
+import { UpdateEcosystem } from "./updates.types";
 
 /** An update group as the list and the overlap check read it. */
 export interface UpdateGroupRef {
@@ -31,13 +32,28 @@ export function matchesPattern(pattern: string, name: string): boolean {
   return patternRegExp(pattern).test(name);
 }
 
-/** The first group, in the given order, whose patterns match the package name. */
+// The ecosystem a name not seen in any project most likely belongs to: Packagist names are vendor/name.
+const ecosystemOfName = (name: string): UpdateEcosystem =>
+  /^[^@][^/]*\/[^/]+$/.test(name)
+    ? UpdateEcosystem.Packagist
+    : UpdateEcosystem.Npm;
+
+// By name, then ecosystem, in code-unit order so "@scope/x" sorts before "x".
+function byNameThenEcosystem(a: PackageName, b: PackageName): number {
+  const left = [a.name, a.ecosystem].join("\u0000");
+  const right = [b.name, b.ecosystem].join("\u0000");
+  if (left === right) return 0;
+  return left < right ? -1 : 1;
+}
+
+/** The first group, in the given order, whose patterns match the package's name in its ecosystem. */
 export function groupOf<G extends UpdateGroupRef>(
   groups: G[],
-  name: string,
+  pkg: PackageName,
 ): G | null {
   return (
-    groups.find((g) => g.patterns.some((p) => matchesPattern(p, name))) ?? null
+    groups.find((g) => g.patterns.some((p) => matchesPattern(p, pkg.name))) ??
+    null
   );
 }
 
@@ -51,25 +67,35 @@ export function claimConflict(
   others: UpdateGroupRef[],
   packages: PackageName[],
   except?: string,
-): { package: string; group: UpdateGroupRef } | null {
+): { package: PackageName; group: UpdateGroupRef } | null {
   const rivals = others.filter((g) => g.id !== except);
-  const literals = [...patterns, ...rivals.flatMap((g) => g.patterns)].filter(
-    (p) => !/[*?]/.test(p),
-  );
-  const names = [
-    ...new Set([...packages.map((p) => p.name), ...literals]),
-  ].sort();
-  for (const name of names) {
-    if (!patterns.some((p) => matchesPattern(p, name))) continue;
-    const group = groupOf(rivals, name);
-    if (group) return { package: name, group };
+  const literals = [...patterns, ...rivals.flatMap((g) => g.patterns)]
+    .filter((p) => !/[*?]/.test(p))
+    .map((name) => ({ ecosystem: ecosystemOfName(name), name }));
+  const candidates = [
+    ...new Map(
+      [...packages, ...literals].map((p) => [
+        packageKey(p.ecosystem, p.name),
+        { ecosystem: p.ecosystem, name: p.name },
+      ]),
+    ).values(),
+  ].sort(byNameThenEcosystem);
+  for (const pkg of candidates) {
+    if (!patterns.some((p) => matchesPattern(p, pkg.name))) continue;
+    const group = groupOf(rivals, pkg);
+    if (group) return { package: pkg, group };
   }
   // The same wildcard pattern in two groups claims the same packages.
   for (const pattern of patterns) {
     const group = rivals.find((g) =>
       g.patterns.some((p) => p.toLowerCase() === pattern.toLowerCase()),
     );
-    if (group) return { package: pattern, group };
+    if (group) {
+      return {
+        package: { ecosystem: ecosystemOfName(pattern), name: pattern },
+        group,
+      };
+    }
   }
   return null;
 }
