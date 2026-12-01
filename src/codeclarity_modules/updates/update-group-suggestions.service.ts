@@ -83,7 +83,7 @@ export class UpdateGroupSuggestionsService {
     if (inserted.length === 0) return;
     await this.organizationLogger.addAuditLog(
       ActionType.UpdateGroupSuggestionDismissed,
-      `The user dismissed the update group suggestion ${key}`,
+      `The User dismissed the update group suggestion ${key}.`,
       orgId,
       user.userId,
     );

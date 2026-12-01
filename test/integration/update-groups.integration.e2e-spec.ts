@@ -506,17 +506,17 @@ describe("Update groups (e2e)", () => {
       expect(await auditEntries(admin, "UpdateGroupCreated")).toMatchObject([
         {
           blame_on_email: "admin@groups.com",
-          description: "The user created the update group Linting (eslint*)",
+          description: "The User created the update group Linting (eslint*).",
         },
       ]);
       expect(await auditEntries(admin, "UpdateGroupEdited")).toMatchObject([
         {
           description:
-            "The user edited the update group Linting, now Lint (eslint*, @typescript-eslint/*)",
+            "The User edited the update group Linting, now Lint (eslint*, @typescript-eslint/*).",
         },
       ]);
       expect(await auditEntries(admin, "UpdateGroupDeleted")).toMatchObject([
-        { description: "The user deleted the update group Lint" },
+        { description: "The User deleted the update group Lint." },
       ]);
     });
   });
@@ -565,7 +565,7 @@ describe("Update groups (e2e)", () => {
 
       const [placedEntry] = await auditEntries(admin, "UpdateHoldPlaced");
       expect(placedEntry!.description).toBe(
-        "The user placed a hold on update group Linting (@typescript-eslint/parser 7.0.0, eslint 9.0.0) in every project (bound: version): Breaks our lint config",
+        "The User placed a hold on update group Linting (@typescript-eslint/parser 7.0.0, eslint 9.0.0) in every project (bound: version). Reason: Breaks our lint config",
       );
     });
 

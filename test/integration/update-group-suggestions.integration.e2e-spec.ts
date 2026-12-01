@@ -252,7 +252,7 @@ describe("Update group suggestions (e2e)", () => {
     ]);
     const entries = await auditEntries(admin, "UpdateGroupSuggestionDismissed");
     expect(entries.map((e) => e.description)).toEqual([
-      "The user dismissed the update group suggestion scope:@babel",
+      "The User dismissed the update group suggestion scope:@babel.",
     ]);
     expect(
       (await request("POST", dismissUrl, { key: "not a key" })).statusCode,

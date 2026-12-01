@@ -431,13 +431,13 @@ describe("Update holds (e2e)", () => {
     expect(placed).toMatchObject({
       blame_on_email: "admin@holds.com",
       description:
-        "The user placed a hold on npm package lodash 5.0.0 in project api (bound: version): Breaks our build",
+        "The User placed a hold on npm package lodash 5.0.0 in project api (bound: version). Reason: Breaks our build",
     });
     const [lifted] = await auditEntries(user, "UpdateHoldLifted");
     expect(lifted).toMatchObject({
       blame_on_email: "admin@holds.com",
       description:
-        "The user lifted the hold on npm package lodash 5.0.0 in project api (bound: version)",
+        "The User lifted the hold on npm package lodash 5.0.0 in project api (bound: version).",
     });
   });
 

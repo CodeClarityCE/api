@@ -118,7 +118,7 @@ export class UpdateHoldsService {
 
     await this.organizationLogger.addAuditLog(
       ActionType.UpdateHoldPlaced,
-      `The user placed a hold on ${holdText(
+      `The User placed a hold on ${holdText(
         {
           package: hold.package_name,
           ecosystem: hold.ecosystem,
@@ -129,7 +129,7 @@ export class UpdateHoldsService {
           bound_date: hold.bound_date,
         },
         projectName,
-      )}: ${body.reason}`,
+      )}. Reason: ${body.reason}`,
       orgId,
       user.userId,
     );
@@ -161,7 +161,7 @@ export class UpdateHoldsService {
     ]);
     await this.organizationLogger.addAuditLog(
       ActionType.UpdateHoldLifted,
-      `The user lifted the hold on ${holdText(hold, hold.project_name)}`,
+      `The User lifted the hold on ${holdText(hold, hold.project_name)}.`,
       orgId,
       user.userId,
     );
