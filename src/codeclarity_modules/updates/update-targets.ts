@@ -40,10 +40,10 @@ const release = (value: string): SemVer | null => {
 };
 
 /** True when the version parses as a release, so it can be compared and offered. */
-export const isRelease = (value: string): boolean => release(value) !== null;
+const isRelease = (value: string): boolean => release(value) !== null;
 
 /** When a version published on `published` passes a minimum release age of `days`. */
-export const eligibleOn = (published: Date, days: number): Date =>
+const eligibleOn = (published: Date, days: number): Date =>
   new Date(published.getTime() + days * DAY_MS);
 
 /**

@@ -63,7 +63,7 @@ const resolvedBy = (
   );
 
 /** Describes rows from data already loaded. */
-export function describeUpdates(data: UpdateDetailsData): RowDescriber {
+function describeUpdates(data: UpdateDetailsData): RowDescriber {
   return {
     row: (items) => {
       const instances = items

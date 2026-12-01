@@ -28,7 +28,7 @@ function patternRegExp(pattern: string): RegExp {
 }
 
 /** True when the glob-style pattern matches the package name. */
-export function matchesPattern(pattern: string, name: string): boolean {
+function matchesPattern(pattern: string, name: string): boolean {
   return patternRegExp(pattern).test(name);
 }
 
