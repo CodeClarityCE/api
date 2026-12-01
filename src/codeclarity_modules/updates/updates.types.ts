@@ -1,0 +1,169 @@
+import { ApiProperty } from "@nestjs/swagger";
+import { Transform } from "class-transformer";
+import { IsEnum, IsInt, IsOptional, IsUUID, Max, Min } from "class-validator";
+
+/** Which list of available updates to read. */
+export enum UpdatesTab {
+  Eligible = "eligible",
+}
+
+/** What a row of the list updates. */
+export enum UpdateRowKind {
+  Package = "package",
+}
+
+/** Ecosystems the list covers, as API contracts spell them. */
+export enum UpdateEcosystem {
+  Npm = "npm",
+  Packagist = "packagist",
+}
+
+/** Which of a package's two targets a row offers. */
+export enum UpdateTargetKind {
+  /** The newest eligible version in the resolved major */
+  SameMajor = "same_major",
+  /** The newest eligible version overall, in a later major */
+  Latest = "latest",
+}
+
+/** How far a target is from the resolved version; 0.x minors count as majors. */
+export enum VersionJump {
+  Major = "major",
+  Minor = "minor",
+  Patch = "patch",
+}
+
+/** Whether a workspace takes an update in its lockfile alone or must edit its manifest. */
+export enum UpdateChange {
+  /** The target satisfies the declared constraint */
+  Lockfile = "lockfile",
+  Manifest = "manifest",
+}
+
+const MAX_UPDATES_LIMIT = 500;
+
+export class AvailableUpdatesQuery {
+  @IsOptional()
+  @IsEnum(UpdatesTab)
+  tab: UpdatesTab = UpdatesTab.Eligible;
+
+  /** Only this project's updates */
+  @IsOptional()
+  @IsUUID()
+  project_id?: string;
+
+  /** How many rows, first ones first; all when absent */
+  @IsOptional()
+  @Transform(({ value }: { value: string }) => parseInt(value, 10), {
+    toClassOnly: true,
+  })
+  @IsInt()
+  @Min(1)
+  @Max(MAX_UPDATES_LIMIT)
+  limit?: number;
+}
+
+/** One package a row updates, with its versions across the row's projects. */
+export class AvailableUpdateMember {
+  @ApiProperty()
+  package!: string;
+
+  @ApiProperty({ enum: UpdateEcosystem })
+  ecosystem!: UpdateEcosystem;
+
+  /** The versions the row's projects resolve today, oldest first */
+  @ApiProperty({ type: [String] })
+  resolved_versions!: string[];
+
+  @ApiProperty()
+  target_version!: string;
+
+  @ApiProperty()
+  published_on!: Date;
+
+  /** The largest jump from a resolved version to the target */
+  @ApiProperty({ enum: VersionJump })
+  jump!: VersionJump;
+}
+
+/** A manifest edit to make before running a command. */
+export class UpdateManifestEdit {
+  @ApiProperty()
+  file!: string;
+
+  /** The lines to merge into the file */
+  @ApiProperty()
+  text!: string;
+}
+
+/** How one workspace of a project takes the update. */
+export class AvailableUpdateWorkspace {
+  @ApiProperty()
+  workspace!: string;
+
+  @ApiProperty()
+  resolved_version!: string;
+
+  /** The declared constraint; null when the SBOM recorded none */
+  @ApiProperty({ nullable: true, type: String })
+  constraint!: string | null;
+
+  @ApiProperty()
+  dev!: boolean;
+
+  @ApiProperty({ enum: UpdateChange })
+  change!: UpdateChange;
+
+  /** Null when the analysis names no package manager we have commands for */
+  @ApiProperty({ nullable: true, type: String })
+  command!: string | null;
+
+  @ApiProperty({ nullable: true, type: UpdateManifestEdit })
+  manifest_edit!: UpdateManifestEdit | null;
+}
+
+export class AvailableUpdateProject {
+  @ApiProperty()
+  project_id!: string;
+
+  @ApiProperty()
+  project_name!: string;
+
+  /** One per workspace declaring the package, by workspace */
+  @ApiProperty({ type: [AvailableUpdateWorkspace] })
+  workspaces!: AvailableUpdateWorkspace[];
+}
+
+/** One update across the organization's projects: one package, target kind and target version. */
+export class AvailableUpdate {
+  /** Stable across requests while the row's package and target stay the same */
+  @ApiProperty()
+  key!: string;
+
+  @ApiProperty({ enum: UpdateRowKind })
+  kind!: UpdateRowKind;
+
+  @ApiProperty({ enum: UpdateTargetKind })
+  target_kind!: UpdateTargetKind;
+
+  @ApiProperty({ type: [AvailableUpdateMember] })
+  members!: AvailableUpdateMember[];
+
+  /** When the target passes the minimum release age */
+  @ApiProperty()
+  eligible_on!: Date;
+
+  /** Projects with the update; a monorepo counts once */
+  @ApiProperty()
+  project_count!: number;
+
+  /** By project name */
+  @ApiProperty({ type: [AvailableUpdateProject] })
+  projects!: AvailableUpdateProject[];
+}
+
+export class AvailableUpdatesList {
+  /** Newest eligibility date first */
+  @ApiProperty({ type: [AvailableUpdate] })
+  rows!: AvailableUpdate[];
+}
