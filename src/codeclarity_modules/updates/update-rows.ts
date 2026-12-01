@@ -153,6 +153,7 @@ export function updateRows(
       too_new_note: rowTooNewNote(group.map((i) => i.too_new_note)),
       project_count: projects.length,
       projects,
+      hold: null,
     };
   });
 }

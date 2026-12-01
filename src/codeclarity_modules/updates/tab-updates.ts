@@ -1,8 +1,14 @@
 import type { DeclaredDependency } from "./declared-dependencies";
+import { heldRows } from "./held-rows";
 import { tooNewNotes, tooNewTarget } from "./too-new";
+import { splitHeld } from "./update-holds";
 import { compareRows, type WorkspaceUpdate } from "./update-rows";
 import { type PublishedVersion, updateTargets } from "./update-targets";
-import { type AvailableUpdate, UpdatesTab } from "./updates.types";
+import {
+  type AvailableUpdate,
+  type UpdateHoldView,
+  UpdatesTab,
+} from "./updates.types";
 
 /** A declared dependency's share of a tab: its eligible targets, or its too-new target. */
 export function tabUpdates(
@@ -35,4 +41,17 @@ export function tabOrder(
   return (a, b) =>
     a.eligible_on.getTime() - b.eligible_on.getTime() ||
     compareRows({ ...a, eligible_on: b.eligible_on }, b);
+}
+
+/** A tab's rows: held updates leave the eligible tab for the Held tab. */
+export function tabRows(
+  tab: UpdatesTab,
+  items: WorkspaceUpdate[],
+  holds: UpdateHoldView[],
+  now: Date,
+  build: (items: WorkspaceUpdate[]) => AvailableUpdate[],
+): AvailableUpdate[] {
+  if (tab === UpdatesTab.TooNew) return build(items);
+  const { free, held } = splitHeld(items, holds, now);
+  return tab === UpdatesTab.Held ? heldRows(held, build) : build(free);
 }
