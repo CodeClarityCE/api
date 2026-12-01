@@ -8,12 +8,14 @@ import {
 
 import { satisfiesConstraint } from "./declared-constraint";
 import type { DeclaredDependency } from "./declared-dependencies";
+import { rowTooNewNote } from "./too-new";
 import type { UnsignalledRow } from "./update-signals";
 import { largestJump, type UpdateTarget, versionJump } from "./update-targets";
 import {
   type AvailableUpdate,
   type AvailableUpdateMember,
   type AvailableUpdateWorkspace,
+  type TooNewNote,
   UpdateChange,
   UpdateRowKind,
   UpdateTargetKind,
@@ -23,6 +25,8 @@ import {
 export interface WorkspaceUpdate {
   dependency: DeclaredDependency;
   target: UpdateTarget;
+  /** The newest version above the target that is still too new */
+  too_new_note?: TooNewNote | null;
 }
 
 /** What a row says beyond its packages and projects, from data loaded apart (see update-details.ts). */
@@ -146,6 +150,7 @@ export function updateRows(
         Math.max(...group.map((i) => i.target.eligible_on.getTime())),
       ),
       ...describe.row(group),
+      too_new_note: rowTooNewNote(group.map((i) => i.too_new_note)),
       project_count: projects.length,
       projects,
     };

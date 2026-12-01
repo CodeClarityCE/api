@@ -5,6 +5,8 @@ import { IsEnum, IsInt, IsOptional, IsUUID, Max, Min } from "class-validator";
 /** Which list of available updates to read. */
 export enum UpdatesTab {
   Eligible = "eligible",
+  /** Updates whose newer versions are all younger than the minimum release age */
+  TooNew = "too_new",
 }
 
 /** What a row of the list updates. */
@@ -173,6 +175,16 @@ export class AvailableUpdateProject {
   workspaces!: AvailableUpdateWorkspace[];
 }
 
+/** A newer version that is still younger than the minimum release age. */
+export class TooNewNote {
+  @ApiProperty()
+  version!: string;
+
+  /** When it passes the minimum release age */
+  @ApiProperty()
+  eligible_on!: Date;
+}
+
 /** One update across the organization's projects: one package, target kind and target version. */
 export class AvailableUpdate {
   /** Stable across requests while the row's package and target stay the same */
@@ -207,6 +219,10 @@ export class AvailableUpdate {
   /** The worst of them, the one Fix next links to; null when none */
   @ApiProperty({ nullable: true, type: String })
   resolved_vulnerability_id!: string | null;
+
+  /** The newest version above the target that is still too new */
+  @ApiProperty({ nullable: true, type: TooNewNote })
+  too_new_note!: TooNewNote | null;
 
   /** Became eligible in the last 24 hours */
   @ApiProperty()
