@@ -50,7 +50,7 @@ export class KnowledgePackageFixtures {
           : value),
       }),
     );
-    const [{ id }] = await this.knowledge.query<{ id: string }[]>(
+    const [{ id }] = await this.knowledge.query<[{ id: string }]>(
       `INSERT INTO package (name, language, homepage, latest_version, source, license, fetched_at)
        VALUES ($1, $2, $3, $4, $5, $6, CASE WHEN $7::interval IS NULL THEN NULL ELSE now() - $7::interval END)
        RETURNING id`,
@@ -68,7 +68,7 @@ export class KnowledgePackageFixtures {
     );
     for (const v of versions) {
       const [{ published }] = await this.knowledge.query<
-        { published: string }[]
+        [{ published: string }]
       >(
         `SELECT to_char((now() - $1::interval) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS published`,
         [v.age ?? "0 seconds"],
