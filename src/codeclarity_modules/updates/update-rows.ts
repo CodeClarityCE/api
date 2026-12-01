@@ -9,6 +9,7 @@ import {
 import { satisfiesConstraint } from "./declared-constraint";
 import type { DeclaredDependency } from "./declared-dependencies";
 import { rowTooNewNote } from "./too-new";
+import type { UpdateGroupRef } from "./update-group-patterns";
 import type { UnsignalledRow } from "./update-signals";
 import { largestJump, type UpdateTarget, versionJump } from "./update-targets";
 import {
@@ -27,6 +28,8 @@ export interface WorkspaceUpdate {
   target: UpdateTarget;
   /** The newest version above the target that is still too new */
   too_new_note?: TooNewNote | null;
+  /** The update group the package belongs to; its updates share a row */
+  group?: UpdateGroupRef | null;
 }
 
 /** What a row says beyond its packages and projects, from data loaded apart (see update-details.ts). */
@@ -47,15 +50,51 @@ export interface RowDescriber {
   ): Pick<AvailableUpdateMember, "changelog_url" | "new_dependencies">;
 }
 
-// The row a workspace update belongs to: package, target kind and target version.
-const rowKey = ({ dependency, target }: WorkspaceUpdate): string =>
-  [
-    UpdateRowKind.Package,
-    dependency.ecosystem,
-    dependency.name,
-    target.kind,
-    target.version,
-  ].join(":");
+// The row a workspace update belongs to: package, target kind and target version, or group and target kind.
+const rowKey = ({ dependency, target, group }: WorkspaceUpdate): string =>
+  group
+    ? [UpdateRowKind.Group, group.id, target.kind].join(":")
+    : [
+        UpdateRowKind.Package,
+        dependency.ecosystem,
+        dependency.name,
+        target.kind,
+        target.version,
+      ].join(":");
+
+// The updates of a row by member: package and target version, by package.
+function byMember(items: WorkspaceUpdate[]): WorkspaceUpdate[][] {
+  const members = new Map<string, WorkspaceUpdate[]>();
+  for (const item of items) {
+    const key = `${item.dependency.ecosystem}:${item.dependency.name}:${item.target.version}`;
+    members.set(key, [...(members.get(key) ?? []), item]);
+  }
+  return [...members.values()].sort(
+    (a, b) =>
+      a[0]!.dependency.name.localeCompare(b[0]!.dependency.name) ||
+      compareVersions(a[0]!.target.version, b[0]!.target.version),
+  );
+}
+
+// One member of a row, from its updates.
+function memberOf(
+  items: WorkspaceUpdate[],
+  describe: RowDescriber,
+): AvailableUpdateMember {
+  const { dependency, target } = items[0]!;
+  const resolved = [...new Set(items.map((i) => i.dependency.version))].sort(
+    compareVersions,
+  );
+  return {
+    package: dependency.name,
+    ecosystem: dependency.ecosystem,
+    resolved_versions: resolved,
+    target_version: target.version,
+    published_on: target.published_on,
+    jump: largestJump(resolved.map((v) => versionJump(v, target.version))),
+    ...describe.member(items),
+  };
+}
 
 /** How one workspace takes the update: in its lockfile when the target fits the declared range. */
 function workspaceOf({
@@ -81,6 +120,7 @@ function workspaceOf({
   }
   return {
     workspace: dependency.workspace,
+    package: dependency.name,
     resolved_version: dependency.version,
     constraint: dependency.constraint,
     dev: dependency.dev,
@@ -103,7 +143,11 @@ function projectsOf(items: WorkspaceUpdate[]): UnsignalledRow["projects"] {
       project_name: own[0]!.dependency.project_name,
       workspaces: own
         .map(workspaceOf)
-        .sort((a, b) => a.workspace.localeCompare(b.workspace)),
+        .sort(
+          (a, b) =>
+            a.workspace.localeCompare(b.workspace) ||
+            a.package.localeCompare(b.package),
+        ),
     }))
     .sort(
       (a, b) =>
@@ -112,7 +156,10 @@ function projectsOf(items: WorkspaceUpdate[]): UnsignalledRow["projects"] {
     );
 }
 
-/** One row per package, target kind and target version, across projects. */
+/**
+ * One row per package, target kind and target version across projects; an update group's
+ * packages share one row per target kind, with a member per package and target version.
+ */
 export function updateRows(
   items: WorkspaceUpdate[],
   describe: RowDescriber,
@@ -123,28 +170,19 @@ export function updateRows(
     groups.set(key, [...(groups.get(key) ?? []), item]);
   }
   return [...groups.entries()].map(([key, group]) => {
-    const { dependency, target } = group[0]!;
-    const resolved = [...new Set(group.map((i) => i.dependency.version))].sort(
-      compareVersions,
-    );
+    const { target, group: updateGroup } = group[0]!;
+    const members = byMember(group).map((own) => memberOf(own, describe));
     const projects = projectsOf(group);
     return {
-      key,
-      kind: UpdateRowKind.Package,
+      // A group row's key names each member's target, so it changes with any of them.
+      key: updateGroup
+        ? `${key}:${members.map((m) => `${m.ecosystem}/${m.package}@${m.target_version}`).join(",")}`
+        : key,
+      kind: updateGroup ? UpdateRowKind.Group : UpdateRowKind.Package,
+      update_group_id: updateGroup?.id ?? null,
+      update_group_name: updateGroup?.name ?? null,
       target_kind: target.kind,
-      members: [
-        {
-          package: dependency.name,
-          ecosystem: dependency.ecosystem,
-          resolved_versions: resolved,
-          target_version: target.version,
-          published_on: target.published_on,
-          jump: largestJump(
-            resolved.map((v) => versionJump(v, target.version)),
-          ),
-          ...describe.member(group),
-        },
-      ],
+      members,
       // Projects may wait different ages; the row is eligible once all of them are.
       eligible_on: new Date(
         Math.max(...group.map((i) => i.target.eligible_on.getTime())),
@@ -160,12 +198,16 @@ export function updateRows(
 
 const KIND_ORDER = [UpdateTargetKind.SameMajor, UpdateTargetKind.Latest];
 
-/** Newest eligibility date first, then by package and target. */
+// What a row is sorted by: its group's name, else its package.
+const rowName = (row: AvailableUpdate): string =>
+  row.update_group_name ?? row.members[0]!.package;
+
+/** Newest eligibility date first, then by package or group and target. */
 export function compareRows(a: AvailableUpdate, b: AvailableUpdate): number {
   const [left, right] = [a.members[0]!, b.members[0]!];
   return (
     b.eligible_on.getTime() - a.eligible_on.getTime() ||
-    left.package.localeCompare(right.package) ||
+    rowName(a).localeCompare(rowName(b)) ||
     KIND_ORDER.indexOf(a.target_kind) - KIND_ORDER.indexOf(b.target_kind) ||
     compareVersions(left.target_version, right.target_version)
   );

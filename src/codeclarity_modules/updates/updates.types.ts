@@ -14,6 +14,8 @@ export enum UpdatesTab {
 /** What a row of the list updates. */
 export enum UpdateRowKind {
   Package = "package",
+  /** The packages of an update group, taken together */
+  Group = "group",
 }
 
 /** Ecosystems the list covers, as API contracts spell them. */
@@ -140,6 +142,10 @@ export class AvailableUpdateWorkspace {
   @ApiProperty()
   workspace!: string;
 
+  /** The package the command updates; a group row has one entry per member */
+  @ApiProperty()
+  package!: string;
+
   @ApiProperty()
   resolved_version!: string;
 
@@ -197,6 +203,18 @@ export enum HoldBoundKind {
   Date = "date",
 }
 
+/** The target a group hold holds for one member of the group. */
+export class HeldMemberVersion {
+  @ApiProperty()
+  package!: string;
+
+  @ApiProperty({ enum: UpdateEcosystem })
+  ecosystem!: UpdateEcosystem;
+
+  @ApiProperty()
+  version!: string;
+}
+
 /** An active hold, as a row of the Held tab shows it. */
 export class UpdateHoldView {
   @ApiProperty()
@@ -220,8 +238,16 @@ export class UpdateHoldView {
   @ApiProperty({ nullable: true, type: String })
   update_group_id!: string | null;
 
-  @ApiProperty()
-  held_version!: string;
+  @ApiProperty({ nullable: true, type: String })
+  update_group_name!: string | null;
+
+  /** The held target of a package hold; null for a group hold */
+  @ApiProperty({ nullable: true, type: String })
+  held_version!: string | null;
+
+  /** The held target of each member of a group hold; null for a package hold */
+  @ApiProperty({ nullable: true, type: [HeldMemberVersion] })
+  held_versions!: HeldMemberVersion[] | null;
 
   @ApiProperty({ enum: HoldBoundKind })
   bound_kind!: HoldBoundKind;
@@ -244,7 +270,10 @@ export class UpdateHoldView {
   created_on!: Date;
 }
 
-/** One update across the organization's projects: one package, target kind and target version. */
+/**
+ * One update across the organization's projects: one package, target kind and target version,
+ * or one update group and target kind with each member's target.
+ */
 export class AvailableUpdate {
   /** Stable across requests while the row's package and target stay the same */
   @ApiProperty()
@@ -252,6 +281,13 @@ export class AvailableUpdate {
 
   @ApiProperty({ enum: UpdateRowKind })
   kind!: UpdateRowKind;
+
+  /** The update group of a group row; null for a package row */
+  @ApiProperty({ nullable: true, type: String })
+  update_group_id!: string | null;
+
+  @ApiProperty({ nullable: true, type: String })
+  update_group_name!: string | null;
 
   @ApiProperty({ enum: UpdateTargetKind })
   target_kind!: UpdateTargetKind;

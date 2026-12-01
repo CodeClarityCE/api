@@ -21,6 +21,7 @@ import {
   NotAuthorized,
 } from "src/types/error.types";
 
+import { UpdateGroupMemberHold } from "./update-groups.errors";
 import { UpdateHoldsService } from "./update-holds.service";
 import { CreateUpdateHoldBody } from "./update-holds.types";
 
@@ -33,6 +34,7 @@ export class UpdateHoldsController {
   @ApiErrorDecorator({ statusCode: 401, errors: [NotAuthenticated] })
   @ApiErrorDecorator({ statusCode: 403, errors: [NotAuthorized] })
   @ApiErrorDecorator({ statusCode: 404, errors: [EntityNotFound] })
+  @ApiErrorDecorator({ statusCode: 409, errors: [UpdateGroupMemberHold] })
   @ApiErrorDecorator({ statusCode: 500, errors: [InternalError] })
   @Post()
   async create(

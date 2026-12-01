@@ -54,6 +54,9 @@ export enum ActionType {
   ProjectMinimumReleaseAgeChanged = "ProjectMinimumReleaseAgeChanged",
   UpdateHoldPlaced = "UpdateHoldPlaced",
   UpdateHoldLifted = "UpdateHoldLifted",
+  UpdateGroupCreated = "UpdateGroupCreated",
+  UpdateGroupEdited = "UpdateGroupEdited",
+  UpdateGroupDeleted = "UpdateGroupDeleted",
 }
 
 /********************************************/
@@ -131,6 +134,9 @@ const actionTypeSeverityMapping = new Map<ActionType, ActionSeverity>([
   [ActionType.ProjectMinimumReleaseAgeChanged, ActionSeverity.Medium],
   [ActionType.UpdateHoldPlaced, ActionSeverity.Low],
   [ActionType.UpdateHoldLifted, ActionSeverity.Low],
+  [ActionType.UpdateGroupCreated, ActionSeverity.Medium],
+  [ActionType.UpdateGroupEdited, ActionSeverity.Medium],
+  [ActionType.UpdateGroupDeleted, ActionSeverity.Medium],
 ]);
 
 export function getSeverityOfAction(action: ActionType): ActionSeverity {
@@ -170,6 +176,9 @@ const actionTypeClassMapping = new Map<ActionType, ActionClassType>([
   [ActionType.ProjectMinimumReleaseAgeChanged, ActionClassType.Project],
   [ActionType.UpdateHoldPlaced, ActionClassType.Organization],
   [ActionType.UpdateHoldLifted, ActionClassType.Organization],
+  [ActionType.UpdateGroupCreated, ActionClassType.Organization],
+  [ActionType.UpdateGroupEdited, ActionClassType.Organization],
+  [ActionType.UpdateGroupDeleted, ActionClassType.Organization],
 ]);
 
 export function getTypeClassOfAction(action: ActionType): ActionClassType {

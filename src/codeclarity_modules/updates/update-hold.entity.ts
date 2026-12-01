@@ -3,6 +3,7 @@ import {
   Column,
   Entity,
   Index,
+  JoinColumn,
   ManyToOne,
   PrimaryGeneratedColumn,
   Relation,
@@ -12,7 +13,12 @@ import type { Organization } from "../../base_modules/organizations/organization
 import type { Project } from "../../base_modules/projects/project.entity";
 import type { User } from "../../base_modules/users/users.entity";
 
-import { HoldBoundKind, UpdateEcosystem } from "./updates.types";
+import type { UpdateGroup } from "./update-group.entity";
+import {
+  type HeldMemberVersion,
+  HoldBoundKind,
+  UpdateEcosystem,
+} from "./updates.types";
 
 /**
  * A decision not to take an update of a package or update group (ADR 0026), in one
@@ -24,6 +30,11 @@ import { HoldBoundKind, UpdateEcosystem } from "./updates.types";
 @Check(
   "CHK_update_hold_target",
   `("package_name" IS NOT NULL AND "ecosystem" IS NOT NULL) <> ("updateGroupId" IS NOT NULL)`,
+)
+// A package hold has one held version; a group hold has one per member.
+@Check(
+  "CHK_update_hold_versions",
+  `("held_version" IS NOT NULL) = ("package_name" IS NOT NULL) AND ("held_versions" IS NOT NULL) = ("updateGroupId" IS NOT NULL)`,
 )
 // Only a date bound has a date.
 @Check(
@@ -47,12 +58,21 @@ export class UpdateHold {
   @Column({ type: "varchar", length: 20, nullable: true })
   ecosystem!: UpdateEcosystem | null;
 
-  // The held update group; its table and foreign key come with update groups.
   @Column({ type: "uuid", name: "updateGroupId", nullable: true })
   update_group_id!: string | null;
 
-  @Column({ type: "varchar", length: 100 })
-  held_version!: string;
+  // Deleting the group deletes its holds.
+  @ManyToOne("UpdateGroup", { nullable: true, onDelete: "CASCADE" })
+  @JoinColumn({ name: "updateGroupId" })
+  update_group?: Relation<UpdateGroup> | null;
+
+  // The held target of a package hold.
+  @Column({ type: "varchar", length: 100, nullable: true })
+  held_version!: string | null;
+
+  // The held target of each member of a group hold.
+  @Column({ type: "jsonb", nullable: true })
+  held_versions!: HeldMemberVersion[] | null;
 
   @Column({ type: "varchar", length: 10 })
   bound_kind!: HoldBoundKind;

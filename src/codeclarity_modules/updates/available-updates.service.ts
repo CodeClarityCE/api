@@ -9,8 +9,10 @@ import { RemediationsService } from "src/codeclarity_modules/remediations/remedi
 
 import { declaredDependencies } from "./declared-dependencies";
 import { packageKey, publishedVersions } from "./published-versions";
-import { tabOrder, tabRows, tabUpdates } from "./tab-updates";
+import { dependencyUpdates, tabItems, tabOrder, tabRows } from "./tab-updates";
 import { loadUpdateDetails } from "./update-details";
+import { groupOf } from "./update-group-patterns";
+import { UpdateGroupsService } from "./update-groups.service";
 import { UpdateHoldsService } from "./update-holds.service";
 import { updateRows, type WorkspaceUpdate } from "./update-rows";
 import {
@@ -36,6 +38,7 @@ export class AvailableUpdatesService {
     @InjectDataSource("knowledge") private readonly knowledge: DataSource,
     private readonly holds: UpdateHoldsService,
     private readonly remediations: RemediationsService,
+    private readonly groups: UpdateGroupsService,
   ) {}
 
   /**
@@ -58,36 +61,36 @@ export class AvailableUpdatesService {
       orgId,
       query.project_id,
     );
-    const [versions, minimumAge, stale, versionsAsOf, holds] =
+    const [versions, minimumAge, stale, versionsAsOf, holds, groups] =
       await Promise.all([
         publishedVersions(this.knowledge, declared),
         this.minimumReleaseAge(orgId),
         staleProjects(this.dataSource, orgId),
         versionsFetchedOn(this.knowledge, declared),
         this.holds.forOrganization(orgId),
+        this.groups.forOrganization(orgId),
       ]);
     const now = new Date();
-    const items: WorkspaceUpdate[] = declared.flatMap((dependency) =>
-      tabUpdates(
-        query.tab,
+    const updates: WorkspaceUpdate[] = declared.flatMap((dependency) =>
+      dependencyUpdates(
         dependency,
         versions.get(packageKey(dependency.ecosystem, dependency.name)) ?? [],
         minimumAge(dependency.project_id),
         now,
+        groupOf(groups, dependency.name),
       ),
     );
+    const selected = tabItems(query.tab, updates, holds, now);
 
     const describe = await loadUpdateDetails(
       this.knowledge,
       this.remediations,
       orgId,
-      items,
+      [...selected.free, ...[...selected.held.values()].flat()],
     );
     const build = (some: WorkspaceUpdate[]): AvailableUpdate[] =>
       withSignals(updateRows(some, describe), declared, stale, now);
-    const rows = tabRows(query.tab, items, holds, now, build).sort(
-      tabOrder(query.tab),
-    );
+    const rows = tabRows(selected, build).sort(tabOrder(query.tab));
     return {
       rows: query.limit ? rows.slice(0, query.limit) : rows,
       versions_as_of: versionsAsOf,

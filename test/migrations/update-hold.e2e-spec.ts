@@ -4,6 +4,7 @@ import { Client } from "pg";
 import { DataSource, type MigrationInterface } from "typeorm";
 
 import { AddUpdateHolds1796601600000 as Migration } from "../../src/migrations/codeclarity/1796601600000-AddUpdateHolds";
+import { AddUpdateGroups1796688000000 as GroupsMigration } from "../../src/migrations/codeclarity/1796688000000-AddUpdateGroups";
 
 const connection = {
   host: process.env["TEST_PG_HOST"] ?? "localhost",
@@ -41,9 +42,12 @@ function migrations(): (new () => MigrationInterface)[] {
 describe("Update hold migration", () => {
   let source: DataSource;
 
+  // The update groups migration changes update_hold after this one, so it is reverted first.
   const run = async (step: "up" | "down"): Promise<void> => {
     const runner = source.createQueryRunner();
+    if (step === "down") await new GroupsMigration().down(runner);
     await new Migration()[step](runner);
+    if (step === "up") await new GroupsMigration().up(runner);
     await runner.release();
   };
 
