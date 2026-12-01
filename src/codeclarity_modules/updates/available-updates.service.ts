@@ -10,6 +10,11 @@ import { declaredDependencies } from "./declared-dependencies";
 import { packageKey, publishedVersions } from "./published-versions";
 import { tabOrder, tabUpdates } from "./tab-updates";
 import { updateRows, type WorkspaceUpdate } from "./update-rows";
+import {
+  staleProjects,
+  versionsFetchedOn,
+  withSignals,
+} from "./update-signals";
 import type {
   AvailableUpdatesList,
   AvailableUpdatesQuery,
@@ -47,9 +52,11 @@ export class AvailableUpdatesService {
       orgId,
       query.project_id,
     );
-    const [versions, minimumAge] = await Promise.all([
+    const [versions, minimumAge, stale, versionsAsOf] = await Promise.all([
       publishedVersions(this.knowledge, declared),
       this.minimumReleaseAge(orgId),
+      staleProjects(this.dataSource, orgId),
+      versionsFetchedOn(this.knowledge, declared),
     ]);
     const now = new Date();
     const items: WorkspaceUpdate[] = declared.flatMap((dependency) =>
@@ -62,8 +69,13 @@ export class AvailableUpdatesService {
       ),
     );
 
-    const rows = updateRows(items).sort(tabOrder(query.tab));
-    return { rows: query.limit ? rows.slice(0, query.limit) : rows };
+    const rows = withSignals(updateRows(items), declared, stale, now).sort(
+      tabOrder(query.tab),
+    );
+    return {
+      rows: query.limit ? rows.slice(0, query.limit) : rows,
+      versions_as_of: versionsAsOf,
+    };
   }
 
   /** The minimum release age in days of each project: its override, else the organization's. */

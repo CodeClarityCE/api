@@ -131,6 +131,10 @@ export class AvailableUpdateProject {
   @ApiProperty()
   project_name!: string;
 
+  /** The project's current analysis is older than the organization's freshness threshold */
+  @ApiProperty()
+  stale!: boolean;
+
   /** One per workspace declaring the package, by workspace */
   @ApiProperty({ type: [AvailableUpdateWorkspace] })
   workspaces!: AvailableUpdateWorkspace[];
@@ -169,6 +173,18 @@ export class AvailableUpdate {
   @ApiProperty({ nullable: true, type: TooNewNote })
   too_new_note!: TooNewNote | null;
 
+  /** Became eligible in the last 24 hours */
+  @ApiProperty()
+  is_new!: boolean;
+
+  /** Projects declaring the row's packages that already resolve the target or later */
+  @ApiProperty()
+  done_count!: number;
+
+  /** Projects declaring the row's packages, done or not */
+  @ApiProperty()
+  total_count!: number;
+
   /** Projects with the update; a monorepo counts once */
   @ApiProperty()
   project_count!: number;
@@ -182,4 +198,8 @@ export class AvailableUpdatesList {
   /** Newest eligibility date first */
   @ApiProperty({ type: [AvailableUpdate] })
   rows!: AvailableUpdate[];
+
+  /** The oldest registry fetch among the packages read; null when none was fetched */
+  @ApiProperty({ nullable: true, type: Date })
+  versions_as_of!: Date | null;
 }

@@ -9,10 +9,10 @@ import {
 import { satisfiesConstraint } from "./declared-constraint";
 import type { DeclaredDependency } from "./declared-dependencies";
 import { rowTooNewNote } from "./too-new";
+import type { UnsignalledRow } from "./update-signals";
 import { largestJump, type UpdateTarget, versionJump } from "./update-targets";
 import {
   type AvailableUpdate,
-  type AvailableUpdateProject,
   type AvailableUpdateWorkspace,
   type TooNewNote,
   UpdateChange,
@@ -72,7 +72,7 @@ function workspaceOf({
 }
 
 // The projects of a row, by name, each with its workspaces.
-function projectsOf(items: WorkspaceUpdate[]): AvailableUpdateProject[] {
+function projectsOf(items: WorkspaceUpdate[]): UnsignalledRow["projects"] {
   const byProject = new Map<string, WorkspaceUpdate[]>();
   for (const item of items) {
     const id = item.dependency.project_id;
@@ -94,7 +94,7 @@ function projectsOf(items: WorkspaceUpdate[]): AvailableUpdateProject[] {
 }
 
 /** One row per package, target kind and target version, across projects. */
-export function updateRows(items: WorkspaceUpdate[]): AvailableUpdate[] {
+export function updateRows(items: WorkspaceUpdate[]): UnsignalledRow[] {
   const groups = new Map<string, WorkspaceUpdate[]>();
   for (const item of items) {
     const key = rowKey(item);
