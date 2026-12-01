@@ -57,6 +57,7 @@ export enum ActionType {
   UpdateGroupCreated = "UpdateGroupCreated",
   UpdateGroupEdited = "UpdateGroupEdited",
   UpdateGroupDeleted = "UpdateGroupDeleted",
+  UpdateGroupSuggestionDismissed = "UpdateGroupSuggestionDismissed",
 }
 
 /********************************************/
@@ -137,6 +138,7 @@ const actionTypeSeverityMapping = new Map<ActionType, ActionSeverity>([
   [ActionType.UpdateGroupCreated, ActionSeverity.Medium],
   [ActionType.UpdateGroupEdited, ActionSeverity.Medium],
   [ActionType.UpdateGroupDeleted, ActionSeverity.Medium],
+  [ActionType.UpdateGroupSuggestionDismissed, ActionSeverity.Low],
 ]);
 
 export function getSeverityOfAction(action: ActionType): ActionSeverity {
@@ -179,6 +181,7 @@ const actionTypeClassMapping = new Map<ActionType, ActionClassType>([
   [ActionType.UpdateGroupCreated, ActionClassType.Organization],
   [ActionType.UpdateGroupEdited, ActionClassType.Organization],
   [ActionType.UpdateGroupDeleted, ActionClassType.Organization],
+  [ActionType.UpdateGroupSuggestionDismissed, ActionClassType.Organization],
 ]);
 
 export function getTypeClassOfAction(action: ActionType): ActionClassType {
