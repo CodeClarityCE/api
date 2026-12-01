@@ -238,7 +238,10 @@ describe("Available updates impact (e2e)", () => {
 
     const row = await rowOf("axios", "1.6.8");
 
-    expect(levelOf(row)).toEqual(["review", ["new_dependencies"]]);
+    expect(levelOf(row)).toEqual([
+      "review",
+      ["new_dependencies", "patch_jump"],
+    ]);
     expect(row.members[0]!.new_dependencies).toEqual([
       "form-data",
       "proxy-from-env",
@@ -269,7 +272,10 @@ describe("Available updates impact (e2e)", () => {
 
     const row = await rowOf("monolog/monolog", "2.9.3");
 
-    expect(levelOf(row)).toEqual(["review", ["new_dependencies"]]);
+    expect(levelOf(row)).toEqual([
+      "review",
+      ["new_dependencies", "patch_jump"],
+    ]);
     expect(row.members[0]!.new_dependencies).toEqual(["psr/log"]);
   });
 
@@ -296,7 +302,7 @@ describe("Available updates impact (e2e)", () => {
 
     expect(levelOf(await rowOf("redis-client", "1.2.1"))).toEqual([
       "high",
-      ["license_change"],
+      ["license_change", "patch_jump"],
     ]);
     expect(levelOf(await rowOf("stable", "1.0.1"))).toEqual([
       "low",
@@ -330,11 +336,11 @@ describe("Available updates impact (e2e)", () => {
       );
     expect(levelOf(await rowOf("minimist", "1.2.3"))).toEqual([
       "high",
-      ["vulnerable_target"],
+      ["vulnerable_target", "patch_jump"],
     ]);
   });
 
-  it("takes the highest level across the row's projects, with the reasons that set it", async () => {
+  it("takes the highest level across the row's projects, listing every reason from high to low", async () => {
     await projectDeclaring("api", ["express@4.17.0"]);
     await projectDeclaring("docs", [], ["express@4.17.0"]);
     await projectDeclaring("web", ["express@4.18.2"]);
@@ -351,7 +357,7 @@ describe("Available updates impact (e2e)", () => {
     // api jumps a minor, web a patch, docs is dev only: review wins.
     expect(levelOf(await rowOf("express", "4.18.3"))).toEqual([
       "review",
-      ["minor_jump"],
+      ["minor_jump", "patch_jump", "dev_only"],
     ]);
   });
 
