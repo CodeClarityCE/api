@@ -86,7 +86,8 @@ export function followerAccess({
       ensureRole,
       connect,
       usage,
-      `GRANT SELECT (id, status, config), UPDATE (status, config) ON "analysis" TO ${follower}`,
+      // A failed import also sets failure_reason, keeping one already there.
+      `GRANT SELECT (id, status, config, failure_reason), UPDATE (status, config, failure_reason) ON "analysis" TO ${follower}`,
     ],
     knowledge: [
       ensureRole,

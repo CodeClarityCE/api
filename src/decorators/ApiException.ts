@@ -6,6 +6,7 @@ import {
   getSchemaPath,
 } from "@nestjs/swagger";
 
+import type { DocDecorator } from "src/decorators/DocDecorator";
 import { Status } from "src/types/apiResponses.types";
 import {
   type APIError,
@@ -37,7 +38,7 @@ export function ApiErrorDecorator({
   statusCode: number;
   errors: Type<APIError>[];
   options?: ApiResponseOptions;
-}): ReturnType<typeof applyDecorators> {
+}): DocDecorator {
   const descriptions: string[] = [];
   let description: string;
   let example: ErrorResponseExample | Record<string, never> = {};

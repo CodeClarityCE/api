@@ -1,11 +1,10 @@
 import { applyDecorators } from "@nestjs/common";
 import { ApiExtraModels, ApiResponse, getSchemaPath } from "@nestjs/swagger";
 
+import type { DocDecorator } from "src/decorators/DocDecorator";
 import { NoDataResponse, Status } from "src/types/apiResponses.types";
 
-export const APIDocNoDataResponseDecorator = (
-  statusCode = 200,
-): ReturnType<typeof applyDecorators> =>
+export const APIDocNoDataResponseDecorator = (statusCode = 200): DocDecorator =>
   applyDecorators(
     ApiExtraModels(NoDataResponse),
     ApiResponse({

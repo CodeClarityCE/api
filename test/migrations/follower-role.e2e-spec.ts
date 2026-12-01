@@ -80,9 +80,11 @@ const UPSERT_PACKAGE = `INSERT INTO "package" (name, language, latest_version, l
 const UPSERT_VERSION = `INSERT INTO "version" (package_id, version, dependencies, dev_dependencies, extra)
   VALUES ($1, '1.3.0', '{}', '{}', '{}')
   ON CONFLICT (package_id, version) DO UPDATE SET dependencies = EXCLUDED.dependencies, updated_at = NOW()`;
-// The two writes the follower makes to an analysis, as bun renders them.
+// The writes the follower makes to an analysis, as bun renders them.
 const MARK_STARTED = `UPDATE "analysis" AS "analysis" SET status = 'updating_db', config = jsonb_set(COALESCE(config, '{}'::jsonb), '{package_follower_started_on}', to_jsonb('2026-11-27T00:00:00Z'::text)) WHERE (id = $1) AND (status NOT IN ('completed', 'failure', 'cancelled'))`;
 const MARK_DONE = `UPDATE "analysis" AS "analysis" SET status = CASE WHEN status = 'updating_db' THEN 'ongoing' ELSE status END, config = jsonb_set(COALESCE(config, '{}'::jsonb), '{package_imports_done}', COALESCE(config->'package_imports_done', '{}'::jsonb) || jsonb_build_object('javascript'::text, '2026-11-27T00:00:00Z'::text)) WHERE (id = $1) AND (status NOT IN ('completed', 'failure', 'cancelled'))`;
+
+const MARK_FAILED = `UPDATE "analysis" AS "analysis" SET status = 'failure', failure_reason = COALESCE(failure_reason, 'Could not import the packages.'), config = jsonb_set(COALESCE(config, '{}'::jsonb), '{package_imports_done}', COALESCE(config->'package_imports_done', '{}'::jsonb) || jsonb_build_object('javascript'::text, '2026-11-27T00:00:00Z'::text)) WHERE (id = $1) AND (status NOT IN ('completed', 'failure', 'cancelled'))`;
 
 const access = (withPassword = true): ReturnType<typeof followerAccess> =>
   followerAccess({
@@ -179,6 +181,26 @@ describe("The package follower's role", () => {
         package_follower_started_on: "2026-11-27T00:00:00Z",
         package_imports_done: { javascript: "2026-11-27T00:00:00Z" },
       },
+    });
+  });
+
+  it("fails an analysis whose package import failed, with the reason", async () => {
+    const [row] = await query<{ id: string }>(
+      databases.codeclarity,
+      `INSERT INTO "analysis" (created_on, config, status, steps, branch)
+       VALUES (now(), '{}', 'updating_db', '[]', 'main') RETURNING id`,
+    );
+
+    await as(follower, "codeclarity", MARK_FAILED, [row!.id]);
+
+    const [failed] = await query<{ status: string; failure_reason: string }>(
+      databases.codeclarity,
+      `SELECT status, failure_reason FROM "analysis" WHERE id = $1`,
+      [row!.id],
+    );
+    expect(failed).toEqual({
+      status: "failure",
+      failure_reason: "Could not import the packages.",
     });
   });
 

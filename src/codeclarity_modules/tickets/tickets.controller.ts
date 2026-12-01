@@ -27,6 +27,7 @@ import { AuthenticatedUser } from "src/base_modules/auth/auth.types";
 import { MemberRole } from "src/base_modules/organizations/memberships/orgMembership.types";
 import { MembershipsRepository } from "src/base_modules/shared/repositories";
 import { VulnerabilityDetailsReport } from "src/codeclarity_modules/results/vulnerabilities/vulnerabilities.types";
+import type { DocDecorator } from "src/decorators/DocDecorator";
 import { AuthUser } from "src/decorators/UserDecorator";
 import {
   CreatedResponse,
@@ -83,7 +84,7 @@ import {
 } from "./tickets.types";
 
 /** The two optional headers that carry unsaved provider credentials. */
-const ApiCredentialHeaders = (): MethodDecorator =>
+const ApiCredentialHeaders = (): DocDecorator =>
   applyDecorators(
     ApiHeader({ name: ACCESS_TOKEN_HEADER, required: false }),
     ApiHeader({ name: API_KEY_HEADER, required: false }),

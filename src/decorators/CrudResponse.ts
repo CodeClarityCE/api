@@ -5,11 +5,10 @@ import {
   getSchemaPath,
 } from "@nestjs/swagger";
 
+import type { DocDecorator } from "src/decorators/DocDecorator";
 import { CreatedResponse, Status } from "src/types/apiResponses.types";
 
-export const APIDocCreatedResponseDecorator = (): ReturnType<
-  typeof applyDecorators
-> =>
+export const APIDocCreatedResponseDecorator = (): DocDecorator =>
   applyDecorators(
     ApiExtraModels(CreatedResponse),
     ApiCreatedResponse({

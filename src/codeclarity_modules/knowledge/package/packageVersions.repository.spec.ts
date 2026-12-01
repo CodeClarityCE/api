@@ -17,6 +17,7 @@ describe("VersionsRepository", () => {
     homepage: "https://test-package.com",
     latest_version: "1.0.0",
     time: new Date("2024-01-01"),
+    fetched_at: null,
     keywords: ["test"],
     source: { type: "git", url: "https://github.com/test/package" },
     license: "MIT",

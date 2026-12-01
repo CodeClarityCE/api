@@ -18,6 +18,7 @@ describe("PackageRepository", () => {
     homepage: "https://expressjs.com/",
     latest_version: "4.18.2",
     time: new Date("2023-01-01T00:00:00Z"),
+    fetched_at: null,
     keywords: ["framework", "web", "middleware", "server"],
     source: {
       type: "git",
