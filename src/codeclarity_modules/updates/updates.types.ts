@@ -53,6 +53,8 @@ export enum ImpactReason {
   MajorJump = "major_jump",
   /** High: the target's licence differs from the resolved version's */
   LicenseChange = "license_change",
+  /** High: the target declares npm install scripts the resolved version does not */
+  InstallScripts = "install_scripts",
   /** High: a known vulnerability affects the target version */
   VulnerableTarget = "vulnerable_target",
   /** Review: a prod dependency jumps a minor */
