@@ -5,9 +5,11 @@ import { DataSource } from "typeorm";
 import { AuthenticatedUser } from "src/base_modules/auth/auth.types";
 import { MemberRole } from "src/base_modules/organizations/memberships/orgMembership.types";
 import { MembershipsRepository } from "src/base_modules/shared/repositories";
+import { RemediationsService } from "src/codeclarity_modules/remediations/remediations.service";
 
 import { declaredDependencies } from "./declared-dependencies";
 import { packageKey, publishedVersions } from "./published-versions";
+import { loadUpdateDetails } from "./update-details";
 import { compareRows, updateRows, type WorkspaceUpdate } from "./update-rows";
 import { updateTargets } from "./update-targets";
 import type {
@@ -25,6 +27,7 @@ export class AvailableUpdatesService {
     private readonly membershipsRepository: MembershipsRepository,
     @InjectDataSource("codeclarity") private readonly dataSource: DataSource,
     @InjectDataSource("knowledge") private readonly knowledge: DataSource,
+    private readonly remediations: RemediationsService,
   ) {}
 
   /**
@@ -61,7 +64,13 @@ export class AvailableUpdatesService {
       ).map((target) => ({ dependency, target })),
     );
 
-    const rows = updateRows(items).sort(compareRows);
+    const describe = await loadUpdateDetails(
+      this.knowledge,
+      this.remediations,
+      orgId,
+      items,
+    );
+    const rows = updateRows(items, describe).sort(compareRows);
     return { rows: query.limit ? rows.slice(0, query.limit) : rows };
   }
 

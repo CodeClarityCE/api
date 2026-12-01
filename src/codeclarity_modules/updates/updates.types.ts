@@ -40,6 +40,31 @@ export enum UpdateChange {
   Manifest = "manifest",
 }
 
+/** How closely to look at an update before taking it (see "Impact level" in GLOSSARY.md). */
+export enum ImpactLevel {
+  Low = "low",
+  Review = "review",
+  High = "high",
+}
+
+/** Why an update has its impact level; each reason sets one level. */
+export enum ImpactReason {
+  /** High: a prod dependency jumps a major */
+  MajorJump = "major_jump",
+  /** High: the target's licence differs from the resolved version's */
+  LicenseChange = "license_change",
+  /** High: a known vulnerability affects the target version */
+  VulnerableTarget = "vulnerable_target",
+  /** Review: a prod dependency jumps a minor */
+  MinorJump = "minor_jump",
+  /** Review: the target declares direct dependencies the resolved version does not */
+  NewDependencies = "new_dependencies",
+  /** Low: a prod dependency jumps a patch */
+  PatchJump = "patch_jump",
+  /** Low: only development dependencies declare it */
+  DevOnly = "dev_only",
+}
+
 const MAX_UPDATES_LIMIT = 500;
 
 export class AvailableUpdatesQuery {
@@ -84,6 +109,14 @@ export class AvailableUpdateMember {
   /** The largest jump from a resolved version to the target */
   @ApiProperty({ enum: VersionJump })
   jump!: VersionJump;
+
+  /** The source repository's releases page on GitHub or GitLab, else the homepage */
+  @ApiProperty({ nullable: true, type: String })
+  changelog_url!: string | null;
+
+  /** Direct dependencies the target declares that a resolved version does not, by name */
+  @ApiProperty({ type: [String] })
+  new_dependencies!: string[];
 }
 
 /** A manifest edit to make before running a command. */
@@ -152,6 +185,22 @@ export class AvailableUpdate {
   /** When the target passes the minimum release age */
   @ApiProperty()
   eligible_on!: Date;
+
+  /** The highest level across the row's projects */
+  @ApiProperty({ enum: ImpactLevel })
+  impact!: ImpactLevel;
+
+  /** The reasons that set the level, in enum order */
+  @ApiProperty({ enum: ImpactReason, isArray: true })
+  impact_reasons!: ImpactReason[];
+
+  /** Vulnerabilities the row's projects resolve by taking the update */
+  @ApiProperty()
+  resolved_vulnerability_count!: number;
+
+  /** The worst of them, the one Fix next links to; null when none */
+  @ApiProperty({ nullable: true, type: String })
+  resolved_vulnerability_id!: string | null;
 
   /** Projects with the update; a monorepo counts once */
   @ApiProperty()
