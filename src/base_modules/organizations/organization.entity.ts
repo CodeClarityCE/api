@@ -23,6 +23,9 @@ import type { Invitation } from "./invitations/invitation.entity";
 import type { Log } from "./log/log.entity";
 import type { OrganizationMemberships } from "./memberships/organization.memberships.entity";
 
+/** The minimum release age a new organization starts with, in days. */
+export const DEFAULT_MINIMUM_RELEASE_AGE_DAYS = 2;
+
 @Entity()
 export class Organization {
   @ApiProperty()
@@ -69,6 +72,12 @@ export class Organization {
   @Expose()
   @Column({ type: "integer", default: 14 })
   freshness_threshold_days!: number;
+
+  /** Days a version must have been published before an update to it is eligible */
+  @ApiProperty()
+  @Expose()
+  @Column({ type: "integer", default: DEFAULT_MINIMUM_RELEASE_AGE_DAYS })
+  minimum_release_age_days!: number;
 
   /** Whether new tickets get due dates from the service level targets */
   @ApiProperty()

@@ -6,7 +6,6 @@ import { AuthenticatedUser } from "src/base_modules/auth/auth.types";
 import { MemberRole } from "src/base_modules/organizations/memberships/orgMembership.types";
 import { MembershipsRepository } from "src/base_modules/shared/repositories";
 import { EPSSRepository } from "src/codeclarity_modules/knowledge/epss/epss.repository";
-import { severityRank } from "src/codeclarity_modules/vulnerability_instances/organization-vulnerabilities.types";
 
 import type { FixNextEntry } from "./fix-next.types";
 import {
@@ -20,6 +19,7 @@ import {
   RemediationTicketLookup,
 } from "./remediation-tickets";
 import { RemediationsService } from "./remediations.service";
+import { worstVulnerability } from "./worst-vulnerability";
 
 const isCve = (id: string): boolean => /^CVE-/i.test(id);
 
@@ -148,17 +148,4 @@ export class FixNextService {
     );
     return new Map(rows.map((row) => [row.id, row.name]));
   }
-}
-
-// The worst vulnerability among the instances: severity, then score, then id.
-function worstVulnerability(instances: RemediationInstance[]): string {
-  const rank = (i: RemediationInstance): number =>
-    severityRank(i.severity_class);
-  const [worst] = [...instances].sort(
-    (a, b) =>
-      rank(b) - rank(a) ||
-      (b.severity_score ?? -1) - (a.severity_score ?? -1) ||
-      a.vulnerability_id.localeCompare(b.vulnerability_id),
-  );
-  return worst!.vulnerability_id;
 }

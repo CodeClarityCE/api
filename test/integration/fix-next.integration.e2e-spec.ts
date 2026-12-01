@@ -2,6 +2,7 @@ import { DataSource } from "typeorm";
 
 import { MemberRole } from "../../src/base_modules/organizations/memberships/orgMembership.types";
 import { testHelper, type TestUser } from "../utils/integration-test-helper";
+import { KnowledgePackageFixtures } from "../utils/knowledge-package-fixtures";
 import {
   createRunDatabase,
   dropRunDatabase,
@@ -373,5 +374,47 @@ describe("Fix next (e2e)", () => {
     });
     const { statusCode } = await fixNext("", outsider.accessToken);
     expect(statusCode).toBe(403);
+  });
+
+  describe("minimum release age", () => {
+    it("never delays a fix, whatever the organization or project age", async () => {
+      const packages = new KnowledgePackageFixtures(knowledge);
+      await packages.clear();
+      await packages.publish({
+        name: "lodash",
+        versions: { "4.17.15": "300 days", "4.17.21": "1 hour" },
+      });
+      const api = await seed.project("api");
+      await seed.analysis({
+        projectId: api,
+        workspaces: {
+          ".": {
+            topLevel: ["lodash@4.17.15"],
+            findings: [
+              finding("CVE-2099-7601", "lodash", "4.17.15", "4.17.21", 9.8),
+            ],
+          },
+        },
+      });
+      await seed.store();
+      const before = await fixNext();
+
+      for (const [url, days] of [
+        [`/org/${user.organization.id}/settings`, 30],
+        [`/org/${user.organization.id}/projects/${api}/settings`, 60],
+      ] as const) {
+        const response = await testHelper.makeAuthenticatedRequest(
+          "PATCH",
+          url,
+          user.accessToken,
+          { minimum_release_age_days: days },
+        );
+        expect(response.statusCode).toBe(200);
+      }
+
+      const after = await fixNext();
+      expect(after.entries.map((e) => e.target_version)).toEqual(["4.17.21"]);
+      expect(after).toEqual(before);
+    });
   });
 });

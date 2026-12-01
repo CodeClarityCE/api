@@ -1,0 +1,60 @@
+import { ApiProperty } from "@nestjs/swagger";
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
+  IsNotEmpty,
+  IsString,
+  Matches,
+  MaxLength,
+} from "class-validator";
+
+import { Trim } from "./trim";
+
+/** An update group to create, or what an edit saves. */
+export class UpdateGroupBody {
+  /** Unique in the organization */
+  @ApiProperty()
+  @Trim()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(100)
+  name!: string;
+
+  /** Glob-style package name patterns: "*" matches any run of characters, "?" one */
+  @ApiProperty({ type: [String], example: ["eslint*", "@typescript-eslint/*"] })
+  @Trim()
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(50)
+  @IsString({ each: true })
+  @IsNotEmpty({ each: true })
+  @MaxLength(200, { each: true })
+  @Matches(/^[\w@/.*?-]+$/, {
+    each: true,
+    message: "patterns hold package name characters, * and ? only",
+  })
+  patterns!: string[];
+}
+
+/** An update group as the organization's admins see it. */
+export class UpdateGroupView {
+  @ApiProperty()
+  id!: string;
+
+  @ApiProperty()
+  name!: string;
+
+  @ApiProperty({ type: [String] })
+  patterns!: string[];
+
+  /** Null once the author's account is deleted */
+  @ApiProperty({ nullable: true, type: String })
+  created_by_name!: string | null;
+
+  @ApiProperty()
+  created_on!: Date;
+
+  @ApiProperty()
+  updated_on!: Date;
+}

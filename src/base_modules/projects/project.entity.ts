@@ -84,6 +84,12 @@ export class Project {
   @Expose()
   type!: IntegrationProvider;
 
+  /** Days a version must have been published before an update to it is eligible; null uses the organization's */
+  @ApiProperty({ nullable: true, type: Number })
+  @Expose()
+  @Column({ type: "integer", nullable: true })
+  minimum_release_age_days!: number | null;
+
   // Foreign keys
   @ManyToMany("Organization", "projects")
   @ApiProperty()
