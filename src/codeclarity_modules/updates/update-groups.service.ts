@@ -75,7 +75,7 @@ export class UpdateGroupsService {
     );
     await this.organizationLogger.addAuditLog(
       ActionType.UpdateGroupCreated,
-      `The user created the update group ${body.name} (${body.patterns.join(", ")})`,
+      `The User created the update group ${body.name} (${body.patterns.join(", ")}).`,
       orgId,
       user.userId,
     );
@@ -106,7 +106,7 @@ export class UpdateGroupsService {
     const renamed = group.name === body.name ? "" : `, now ${body.name}`;
     await this.organizationLogger.addAuditLog(
       ActionType.UpdateGroupEdited,
-      `The user edited the update group ${group.name}${renamed} (${body.patterns.join(", ")})`,
+      `The User edited the update group ${group.name}${renamed} (${body.patterns.join(", ")}).`,
       orgId,
       user.userId,
     );
@@ -127,7 +127,7 @@ export class UpdateGroupsService {
     await this.dataSource.getRepository(UpdateGroup).delete(groupId);
     await this.organizationLogger.addAuditLog(
       ActionType.UpdateGroupDeleted,
-      `The user deleted the update group ${group.name}`,
+      `The User deleted the update group ${group.name}.`,
       orgId,
       user.userId,
     );
@@ -172,10 +172,11 @@ export class UpdateGroupsService {
     }
   }
 
-  private async requireAdmin(
-    orgId: string,
-    user: AuthenticatedUser,
-  ): Promise<void> {
+  /**
+   * Refuses anyone but an admin of the organization; group suggestions share it.
+   * @throws {NotAuthorized} if the user is not an admin of the organization
+   */
+  async requireAdmin(orgId: string, user: AuthenticatedUser): Promise<void> {
     await this.membershipsRepository.hasRequiredRole(
       orgId,
       user.userId,

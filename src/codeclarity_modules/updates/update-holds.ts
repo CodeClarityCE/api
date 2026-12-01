@@ -7,6 +7,12 @@ import type { DeclaredDependency } from "./declared-dependencies";
 import type { WorkspaceUpdate } from "./update-rows";
 import { HoldBoundKind, type UpdateHoldView } from "./updates.types";
 
+// A date bound holds until its date.
+const beforeBoundDate = (
+  hold: Pick<UpdateHoldView, "bound_date">,
+  now: Date,
+): boolean => hold.bound_date !== null && now < hold.bound_date;
+
 /** True when the hold's bound, from `held`, still covers an update to `target`. */
 export function boundCovers(
   hold: Pick<UpdateHoldView, "bound_kind" | "bound_date">,
@@ -21,8 +27,7 @@ export function boundCovers(
     case HoldBoundKind.Major:
       return order >= 0 && inCurrentMajor(held, target);
     default:
-      // A date bound holds until its date.
-      return order >= 0 && hold.bound_date !== null && now < hold.bound_date;
+      return order >= 0 && beforeBoundDate(hold, now);
   }
 }
 
@@ -77,11 +82,7 @@ export function groupHoldOn(
         m.ecosystem === item.dependency.ecosystem,
     );
     if (!held) {
-      return (
-        h.bound_kind === HoldBoundKind.Date &&
-        h.bound_date !== null &&
-        now < h.bound_date
-      );
+      return h.bound_kind === HoldBoundKind.Date && beforeBoundDate(h, now);
     }
     return boundCovers(h, held.version, item.target.version, now);
   };
@@ -97,11 +98,11 @@ export function groupHoldOn(
   );
 }
 
-/** Which share of a row an update is: a group's per project and target kind, else the update itself. */
+/** Which share of a row an update is: a group's per ecosystem, project and target kind, else the update itself. */
 export function shareKey(item: WorkspaceUpdate): string {
   const { dependency, target, group } = item;
   return group
-    ? `group:${group.id}:${target.kind}:${dependency.project_id}`
+    ? `group:${group.id}:${dependency.ecosystem}:${target.kind}:${dependency.project_id}`
     : `package:${dependency.project_id}:${dependency.workspace}:${dependency.ecosystem}:${dependency.name}:${target.kind}`;
 }
 

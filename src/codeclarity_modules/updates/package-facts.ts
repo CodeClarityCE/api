@@ -6,8 +6,13 @@ import {
   sourceRepository,
 } from "src/codeclarity_modules/vulnerability_instances/diff-links";
 
-import { LANGUAGE_OF, packageKey } from "./published-versions";
-import { UpdateEcosystem } from "./updates.types";
+import {
+  ecosystemOfLanguage,
+  isPlatformRequirement,
+  languageOf,
+} from "./ecosystems";
+import { packageKey } from "./published-versions";
+import { type UpdateEcosystem } from "./updates.types";
 
 /** What the knowledge data says about one version of a package. */
 export interface VersionFacts {
@@ -34,10 +39,6 @@ function changelogUrl(record: PackageSourceRecord): string | null {
   }
   return record.homepage === "" ? null : record.homepage;
 }
-
-// Composer lists platform requirements such as "php" and "ext-json" among dependencies.
-const isPackageName = (ecosystem: UpdateEcosystem, name: string): boolean =>
-  ecosystem !== UpdateEcosystem.Packagist || name.includes("/");
 
 /**
  * The changelog link of each package and the facts of the given versions, keyed by `packageKey`.
@@ -69,13 +70,12 @@ export async function packageFacts(
      LEFT JOIN version v ON v.package_id = p.id AND v.version = w.version`,
     [
       pairs.map((p) => p.name),
-      pairs.map((p) => LANGUAGE_OF[p.ecosystem]),
+      pairs.map((p) => languageOf(p.ecosystem)),
       pairs.map((p) => p.version),
     ],
   );
   for (const row of rows) {
-    const ecosystem =
-      row.language === "php" ? UpdateEcosystem.Packagist : UpdateEcosystem.Npm;
+    const ecosystem = ecosystemOfLanguage(row.language);
     const key = packageKey(ecosystem, row.name);
     let facts = result.get(key);
     if (!facts) {
@@ -91,7 +91,7 @@ export async function packageFacts(
     facts.versions.set(row.version, {
       license: license === "" ? undefined : license,
       dependencies: Object.keys(row.dependencies ?? {})
-        .filter((name) => isPackageName(ecosystem, name))
+        .filter((name) => !isPlatformRequirement(ecosystem, name))
         .sort(),
       extra,
     });

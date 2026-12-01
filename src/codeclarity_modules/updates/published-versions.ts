@@ -1,13 +1,8 @@
 import type { DataSource } from "typeorm";
 
+import { ecosystemOfLanguage, languageOf } from "./ecosystems";
 import type { PublishedVersion } from "./update-targets";
-import { UpdateEcosystem } from "./updates.types";
-
-/** The knowledge `package.language` of each ecosystem. */
-export const LANGUAGE_OF: Record<UpdateEcosystem, string> = {
-  [UpdateEcosystem.Npm]: "javascript",
-  [UpdateEcosystem.Packagist]: "php",
-};
+import type { UpdateEcosystem } from "./updates.types";
 
 // Before this, a date is Go's zero time or a placeholder, not a publish date.
 const EARLIEST_PUBLISH = Date.UTC(1990, 0, 1);
@@ -50,12 +45,10 @@ export async function publishedVersions(
      FROM package p
      JOIN version v ON v.package_id = p.id
      WHERE (p.name, p.language) IN (SELECT * FROM unnest($1::text[], $2::text[]))`,
-    [wanted.map((p) => p.name), wanted.map((p) => LANGUAGE_OF[p.ecosystem])],
+    [wanted.map((p) => p.name), wanted.map((p) => languageOf(p.ecosystem))],
   );
   for (const row of rows) {
-    const ecosystem =
-      row.language === "php" ? UpdateEcosystem.Packagist : UpdateEcosystem.Npm;
-    const key = packageKey(ecosystem, row.name);
+    const key = packageKey(ecosystemOfLanguage(row.language), row.name);
     result.set(key, [
       ...(result.get(key) ?? []),
       { version: row.version, published_on: publishDate(row.published) },

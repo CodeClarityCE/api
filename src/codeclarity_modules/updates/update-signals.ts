@@ -4,14 +4,14 @@ import { compareVersions } from "src/codeclarity_modules/remediations/fix-versio
 import { currentAnalysesSql } from "src/codeclarity_modules/vulnerability_instances/current-analysis";
 
 import type { DeclaredDependency } from "./declared-dependencies";
+import { languageOf } from "./ecosystems";
 import { packageKey } from "./published-versions";
+import { DAY_MS } from "./update-targets";
 import {
   type AvailableUpdate,
   type AvailableUpdateProject,
-  UpdateEcosystem,
+  type UpdateEcosystem,
 } from "./updates.types";
-
-const NEW_FOR_MS = 24 * 60 * 60 * 1000;
 
 /** The fields of a row and its projects that `withSignals` fills in. */
 type Signals = "is_new" | "done_count" | "total_count";
@@ -44,12 +44,7 @@ export async function versionsFetchedOn(
   const [row]: { fetched: Date | null }[] = await knowledge.query(
     `SELECT min(fetched_at) AS fetched FROM package
      WHERE (name, language) IN (SELECT * FROM unnest($1::text[], $2::text[]))`,
-    [
-      packages.map((p) => p.name),
-      packages.map((p) =>
-        p.ecosystem === UpdateEcosystem.Packagist ? "php" : "javascript",
-      ),
-    ],
+    [packages.map((p) => p.name), packages.map((p) => languageOf(p.ecosystem))],
   );
   return row?.fetched ? new Date(row.fetched) : null;
 }
@@ -97,7 +92,7 @@ export function withSignals(
     const sinceEligible = now.getTime() - row.eligible_on.getTime();
     return {
       ...row,
-      is_new: sinceEligible >= 0 && sinceEligible < NEW_FOR_MS,
+      is_new: sinceEligible >= 0 && sinceEligible < DAY_MS,
       done_count: done,
       total_count: total,
       projects: row.projects.map((p) => ({

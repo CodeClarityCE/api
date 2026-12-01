@@ -5,7 +5,7 @@ import {
 
 import {
   newerReleases,
-  type PublishedVersion,
+  type ReleaseContext,
   type UpdateTarget,
 } from "./update-targets";
 import { type TooNewNote, UpdateTargetKind } from "./updates.types";
@@ -15,15 +15,11 @@ import { type TooNewNote, UpdateTargetKind } from "./updates.types";
  * A same-major target only looks in its own major when a later-major target has its own row.
  */
 export function tooNewNotes(
-  resolved: string,
-  versions: PublishedVersion[],
-  minimumAgeDays: number,
-  now: Date,
+  context: ReleaseContext,
   targets: UpdateTarget[],
 ): (TooNewNote | null)[] {
-  const waiting = newerReleases(resolved, versions, minimumAgeDays).filter(
-    (v) => v.eligible_on > now,
-  );
+  const { resolved, now } = context;
+  const waiting = newerReleases(context).filter((v) => v.eligible_on > now);
   const hasLatest = targets.some((t) => t.kind === UpdateTargetKind.Latest);
   return targets.map((target) => {
     const sameMajorOnly =
@@ -44,13 +40,9 @@ export function tooNewNotes(
  * The too-new target of a resolved version whose newer releases are all too new: the one
  * that becomes eligible first (the newest of those on the same day). Null when any is eligible.
  */
-export function tooNewTarget(
-  resolved: string,
-  versions: PublishedVersion[],
-  minimumAgeDays: number,
-  now: Date,
-): UpdateTarget | null {
-  const newer = newerReleases(resolved, versions, minimumAgeDays);
+export function tooNewTarget(context: ReleaseContext): UpdateTarget | null {
+  const { resolved, now } = context;
+  const newer = newerReleases(context);
   if (newer.length === 0 || newer.some((v) => v.eligible_on <= now)) {
     return null;
   }

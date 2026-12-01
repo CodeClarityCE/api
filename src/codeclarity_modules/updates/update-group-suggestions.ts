@@ -1,3 +1,4 @@
+import { packageKey } from "./published-versions";
 import {
   claimConflict,
   groupOf,
@@ -55,14 +56,14 @@ export function suggestGroups(
   groups: UpdateGroupRef[],
   dismissed: Set<string>,
 ): UpdateGroupSuggestion[] {
-  const free = candidates.filter((c) => groupOf(groups, c.name) === null);
-  const freeNames = new Set(free.map((c) => c.name));
+  const free = candidates.filter((c) => groupOf(groups, c) === null);
+  const freeKeys = new Set(free.map((c) => packageKey(c.ecosystem, c.name)));
 
   const scopes = [...bucket(free, scopeOf)].map(([scope, packages]) => {
     // A wildcard would claim the scope's claimed packages too.
     const whole = candidates
       .filter((c) => scopeOf(c) === scope)
-      .every((c) => freeNames.has(c.name));
+      .every((c) => freeKeys.has(packageKey(c.ecosystem, c.name)));
     return {
       key: `scope:${scope}`,
       source: UpdateGroupSuggestionSource.Scope,

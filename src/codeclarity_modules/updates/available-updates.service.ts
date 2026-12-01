@@ -4,6 +4,7 @@ import { DataSource } from "typeorm";
 
 import { AuthenticatedUser } from "src/base_modules/auth/auth.types";
 import { MemberRole } from "src/base_modules/organizations/memberships/orgMembership.types";
+import { DEFAULT_MINIMUM_RELEASE_AGE_DAYS } from "src/base_modules/organizations/organization.entity";
 import { MembershipsRepository } from "src/base_modules/shared/repositories";
 import { RemediationsService } from "src/codeclarity_modules/remediations/remediations.service";
 
@@ -77,7 +78,7 @@ export class AvailableUpdatesService {
         versions.get(packageKey(dependency.ecosystem, dependency.name)) ?? [],
         minimumAge(dependency.project_id),
         now,
-        groupOf(groups, dependency.name),
+        groupOf(groups, dependency),
       ),
     );
     const selected = tabItems(query.tab, updates, holds, now);
@@ -113,7 +114,7 @@ export class AvailableUpdatesService {
          WHERE op."organizationId" = $1 AND p.minimum_release_age_days IS NOT NULL`,
         [orgId],
       );
-    const days = org?.days ?? 2;
+    const days = org?.days ?? DEFAULT_MINIMUM_RELEASE_AGE_DAYS;
     const byProject = new Map(overrides.map((o) => [o.id, o.days]));
     return (projectId) => byProject.get(projectId) ?? days;
   }

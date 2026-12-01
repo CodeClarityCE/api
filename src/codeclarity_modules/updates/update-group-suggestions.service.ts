@@ -5,15 +5,14 @@ import { DataSource } from "typeorm";
 import { AuthenticatedUser } from "src/base_modules/auth/auth.types";
 import { OrganizationLoggerService } from "src/base_modules/organizations/log/organizationLogger.service";
 import { ActionType } from "src/base_modules/organizations/log/orgAuditLog.types";
-import { MemberRole } from "src/base_modules/organizations/memberships/orgMembership.types";
-import { MembershipsRepository } from "src/base_modules/shared/repositories";
 import {
   type PackageSourceRecord,
   sourceRepository,
 } from "src/codeclarity_modules/vulnerability_instances/diff-links";
 
 import { declaredDependencies } from "./declared-dependencies";
-import { LANGUAGE_OF, packageKey } from "./published-versions";
+import { ecosystemOfLanguage, languageOf } from "./ecosystems";
+import { packageKey } from "./published-versions";
 import {
   suggestGroups,
   type SuggestionCandidate,
@@ -26,7 +25,6 @@ import { UpdateEcosystem } from "./updates.types";
 @Injectable()
 export class UpdateGroupSuggestionsService {
   constructor(
-    private readonly membershipsRepository: MembershipsRepository,
     private readonly organizationLogger: OrganizationLoggerService,
     private readonly groups: UpdateGroupsService,
     @InjectDataSource("codeclarity") private readonly dataSource: DataSource,
@@ -41,7 +39,7 @@ export class UpdateGroupSuggestionsService {
     orgId: string,
     user: AuthenticatedUser,
   ): Promise<UpdateGroupSuggestion[]> {
-    await this.requireAdmin(orgId, user);
+    await this.groups.requireAdmin(orgId, user);
     const declared = await declaredDependencies(this.dataSource, orgId);
     const unique = new Map(
       declared.map((d) => [
@@ -74,7 +72,7 @@ export class UpdateGroupSuggestionsService {
     user: AuthenticatedUser,
     key: string,
   ): Promise<void> {
-    await this.requireAdmin(orgId, user);
+    await this.groups.requireAdmin(orgId, user);
     const inserted: unknown[] = await this.dataSource.query(
       `INSERT INTO update_group_suggestion_dismissal ("organizationId", suggestion_key, "dismissedById", dismissed_on)
        VALUES ($1, $2, $3, now())
@@ -85,7 +83,7 @@ export class UpdateGroupSuggestionsService {
     if (inserted.length === 0) return;
     await this.organizationLogger.addAuditLog(
       ActionType.UpdateGroupSuggestionDismissed,
-      `The user dismissed the update group suggestion ${key}`,
+      `The User dismissed the update group suggestion ${key}.`,
       orgId,
       user.userId,
     );
@@ -105,7 +103,7 @@ export class UpdateGroupSuggestionsService {
       `SELECT p.name, p.language, p.source
        FROM unnest($1::text[], $2::text[]) w(name, language)
        JOIN package p ON p.name = w.name AND p.language = w.language`,
-      [wanted.map((p) => p.name), wanted.map((p) => LANGUAGE_OF[p.ecosystem])],
+      [wanted.map((p) => p.name), wanted.map((p) => languageOf(p.ecosystem))],
     );
     for (const row of rows) {
       const repository = sourceRepository({
@@ -113,23 +111,11 @@ export class UpdateGroupSuggestionsService {
         homepage: null,
       });
       if (!repository) continue;
-      const ecosystem =
-        row.language === "php"
-          ? UpdateEcosystem.Packagist
-          : UpdateEcosystem.Npm;
-      result.set(packageKey(ecosystem, row.name), repository.url);
+      result.set(
+        packageKey(ecosystemOfLanguage(row.language), row.name),
+        repository.url,
+      );
     }
     return result;
-  }
-
-  private async requireAdmin(
-    orgId: string,
-    user: AuthenticatedUser,
-  ): Promise<void> {
-    await this.membershipsRepository.hasRequiredRole(
-      orgId,
-      user.userId,
-      MemberRole.ADMIN,
-    );
   }
 }

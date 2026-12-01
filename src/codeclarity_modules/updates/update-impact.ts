@@ -35,7 +35,7 @@ const addsInstallScripts = ({ resolved, target }: ImpactSignals): boolean =>
   resolved?.extra["has_install_script"] === false &&
   target?.extra["has_install_script"] === true;
 
-/** Each reason with the level it sets; a new signal is one more entry. */
+/** Each reason with the level it sets, high to low; a new signal is one more entry. */
 const IMPACT_RULES: ImpactRule[] = [
   {
     reason: ImpactReason.MajorJump,
@@ -81,20 +81,18 @@ const IMPACT_RULES: ImpactRule[] = [
 
 const LEVEL_ORDER = [ImpactLevel.Low, ImpactLevel.Review, ImpactLevel.High];
 
-/** The highest level any workspace reaches, with the reasons that set it. */
+/** The highest level any workspace reaches, with every reason that applies, high to low. */
 export function impactOf(signals: ImpactSignals[]): {
   impact: ImpactLevel;
   impact_reasons: ImpactReason[];
 } {
-  const applying = IMPACT_RULES.filter((rule) => signals.some(rule.applies));
-  const impact =
-    LEVEL_ORDER[
-      Math.max(0, ...applying.map((rule) => LEVEL_ORDER.indexOf(rule.level)))
-    ]!;
+  const rank = (rule: ImpactRule): number => LEVEL_ORDER.indexOf(rule.level);
+  // A stable sort keeps the table order within a level.
+  const applying = IMPACT_RULES.filter((rule) =>
+    signals.some(rule.applies),
+  ).sort((a, b) => rank(b) - rank(a));
   return {
-    impact,
-    impact_reasons: applying
-      .filter((rule) => rule.level === impact)
-      .map((rule) => rule.reason),
+    impact: applying[0]?.level ?? ImpactLevel.Low,
+    impact_reasons: applying.map((rule) => rule.reason),
   };
 }

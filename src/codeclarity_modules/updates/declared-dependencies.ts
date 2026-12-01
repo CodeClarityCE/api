@@ -3,6 +3,7 @@ import type { DataSource } from "typeorm";
 import { currentAnalysesSql } from "src/codeclarity_modules/vulnerability_instances/current-analysis";
 
 import { fromRegistry } from "./declared-constraint";
+import { isPlatformRequirement } from "./ecosystems";
 import { UpdateEcosystem } from "./updates.types";
 
 /** One top-level dependency a workspace of a project's current analysis declares. */
@@ -70,9 +71,7 @@ export async function declaredDependencies(
   const seen = new Map<string, DeclaredDependency>();
   for (const { plugin, ...row } of rows) {
     const ecosystem = ECOSYSTEM_OF_PLUGIN[plugin]!;
-    // Composer lists platform requirements such as "php" and "ext-json".
-    if (ecosystem === UpdateEcosystem.Packagist && !row.name.includes("/"))
-      continue;
+    if (isPlatformRequirement(ecosystem, row.name)) continue;
     if (!fromRegistry(row.constraint)) continue;
     const key = JSON.stringify([
       row.project_id,

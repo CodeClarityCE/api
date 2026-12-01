@@ -32,6 +32,7 @@ interface UpdateRow {
   target_kind: string;
   members: { package: string; target_version: string }[];
   projects: { project_id: string; project_name: string }[];
+  too_new_note: { version: string; eligible_on: string } | null;
   hold: HoldView | null;
 }
 
@@ -245,6 +246,31 @@ describe("Update holds (e2e)", () => {
     expect(await updates("held")).toEqual([]);
   });
 
+  it("keeps a version hold while the only newer version is too new, noting it, until that version is eligible", async () => {
+    await twoProjectsOnLodash();
+    await placeHold({ held_version: "5.0.0", bound_kind: "version" });
+
+    await release("lodash", "5.0.1", "1 day");
+
+    const held = await updates("held");
+    expect(summary(held)).toEqual(["lodash 5.0.0: api, web"]);
+    expect(held[0]!.too_new_note).toMatchObject({ version: "5.0.1" });
+    expect(summary(await updates("eligible"))).toEqual([
+      "lodash 4.17.21: api, web",
+    ]);
+    expect(await updates("too_new")).toEqual([]);
+
+    await knowledge.query(
+      `UPDATE version SET extra = jsonb_build_object('Time', to_char((now() - interval '3 days') AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))
+       WHERE version = '5.0.1'`,
+    );
+    expect(await updates("held")).toEqual([]);
+    expect(summary(await updates("eligible"))).toEqual([
+      "lodash 5.0.1: api, web",
+      "lodash 4.17.21: api, web",
+    ]);
+  });
+
   it("keeps a major line hold over new patches and lets it go with a new major", async () => {
     await twoProjectsOnLodash();
     await placeHold({ held_version: "5.0.0", bound_kind: "major" });
@@ -405,13 +431,13 @@ describe("Update holds (e2e)", () => {
     expect(placed).toMatchObject({
       blame_on_email: "admin@holds.com",
       description:
-        "The user placed a hold on npm package lodash 5.0.0 in project api (bound: version): Breaks our build",
+        "The User placed a hold on npm package lodash 5.0.0 in project api (bound: version). Reason: Breaks our build",
     });
     const [lifted] = await auditEntries(user, "UpdateHoldLifted");
     expect(lifted).toMatchObject({
       blame_on_email: "admin@holds.com",
       description:
-        "The user lifted the hold on npm package lodash 5.0.0 in project api (bound: version)",
+        "The User lifted the hold on npm package lodash 5.0.0 in project api (bound: version).",
     });
   });
 

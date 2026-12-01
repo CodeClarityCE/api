@@ -97,13 +97,13 @@ describe("Available updates install scripts (e2e)", () => {
     return [row!.impact, row!.impact_reasons];
   };
 
-  it("rates a target that adds install scripts high", async () => {
+  it("rates a target that adds install scripts high, still showing it is dev only", async () => {
     expect(
       await impactOfDevUpdate(
         version("30 days", false),
         version("10 days", true),
       ),
-    ).toEqual(["high", ["install_scripts"]]);
+    ).toEqual(["high", ["install_scripts", "dev_only"]]);
   });
 
   it("gives no reason when the resolved version already had install scripts", async () => {

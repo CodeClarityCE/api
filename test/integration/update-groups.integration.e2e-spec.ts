@@ -293,6 +293,70 @@ describe("Update groups (e2e)", () => {
     });
   });
 
+  describe("per ecosystem", () => {
+    // "web" declares the npm monolog-js, "shop" the Packagist monolog/monolog.
+    const loggingProjects = async (): Promise<void> => {
+      await projectDeclaring("web", ["monolog-js@1.0.0"]);
+      const shop = await seed.project("shop");
+      await seed.analysis({
+        projectId: shop,
+        sbomPlugin: "php-sbom",
+        workspaces: {
+          ".": { findings: [], topLevel: ["monolog/monolog@2.9.1"] },
+        },
+      });
+      await seed.store();
+      await packages.publish({
+        name: "monolog-js",
+        versions: { "1.0.0": "100 days", "1.1.0": "10 days" },
+      });
+      await packages.publish({
+        name: "monolog/monolog",
+        ecosystem: "packagist",
+        versions: { "2.9.1": "100 days", "2.10.0": "10 days" },
+      });
+    };
+
+    it("gives a group matching packages in two ecosystems one row per ecosystem", async () => {
+      await loggingProjects();
+      await createGroup("Logging", ["monolog*"]);
+
+      const rows = await updates("eligible");
+
+      expect(summary(rows).sort()).toEqual([
+        "Logging same_major: monolog-js@1.1.0",
+        "Logging same_major: monolog/monolog@2.10.0",
+      ]);
+      expect(
+        rows.map((r) => r.members.map((m) => m.ecosystem).join()).sort(),
+      ).toEqual(["npm", "packagist"]);
+      expect(new Set(rows.map((r) => r.key)).size).toBe(2);
+    });
+
+    it("names the ecosystem of the package an overlapping group would claim", async () => {
+      await loggingProjects();
+      await createGroup("Logging", ["monolog*"]);
+
+      const overlapping = await request("POST", groupsUrl(), {
+        name: "PHP logging",
+        patterns: ["monolog/*"],
+      });
+
+      expect(overlapping).toMatchObject({
+        statusCode: 409,
+        json: {
+          error_code: "UpdateGroupOverlap",
+          package_name: "monolog/monolog",
+          ecosystem: "packagist",
+          group_name: "Logging",
+        },
+      });
+      expect(overlapping.json["error_message"]).toBe(
+        "The packagist package monolog/monolog is already in the update group Logging.",
+      );
+    });
+  });
+
   describe("management", () => {
     it("lists, edits and deletes groups", async () => {
       const id = await createGroup("Linting", ["eslint*"]);
@@ -442,17 +506,17 @@ describe("Update groups (e2e)", () => {
       expect(await auditEntries(admin, "UpdateGroupCreated")).toMatchObject([
         {
           blame_on_email: "admin@groups.com",
-          description: "The user created the update group Linting (eslint*)",
+          description: "The User created the update group Linting (eslint*).",
         },
       ]);
       expect(await auditEntries(admin, "UpdateGroupEdited")).toMatchObject([
         {
           description:
-            "The user edited the update group Linting, now Lint (eslint*, @typescript-eslint/*)",
+            "The User edited the update group Linting, now Lint (eslint*, @typescript-eslint/*).",
         },
       ]);
       expect(await auditEntries(admin, "UpdateGroupDeleted")).toMatchObject([
-        { description: "The user deleted the update group Lint" },
+        { description: "The User deleted the update group Lint." },
       ]);
     });
   });
@@ -501,7 +565,7 @@ describe("Update groups (e2e)", () => {
 
       const [placedEntry] = await auditEntries(admin, "UpdateHoldPlaced");
       expect(placedEntry!.description).toBe(
-        "The user placed a hold on update group Linting (@typescript-eslint/parser 7.0.0, eslint 9.0.0) in every project (bound: version): Breaks our lint config",
+        "The User placed a hold on update group Linting (@typescript-eslint/parser 7.0.0, eslint 9.0.0) in every project (bound: version). Reason: Breaks our lint config",
       );
     });
 

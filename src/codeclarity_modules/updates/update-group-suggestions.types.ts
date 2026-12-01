@@ -1,6 +1,7 @@
 import { ApiProperty } from "@nestjs/swagger";
-import { Transform } from "class-transformer";
 import { IsString, Matches, MaxLength } from "class-validator";
+
+import { Trim } from "./trim";
 
 /** What the packages of a suggested update group share. */
 export enum UpdateGroupSuggestionSource {
@@ -35,9 +36,7 @@ export class UpdateGroupSuggestion {
 /** The suggestion to stop suggesting. */
 export class DismissUpdateGroupSuggestionBody {
   @ApiProperty({ example: "scope:@babel" })
-  @Transform(({ value }: { value: unknown }) =>
-    typeof value === "string" ? value.trim() : value,
-  )
+  @Trim()
   @IsString()
   @MaxLength(300)
   @Matches(/^(scope|repository):\S+$/, {
