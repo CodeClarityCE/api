@@ -8,11 +8,13 @@ import {
 
 import { satisfiesConstraint } from "./declared-constraint";
 import type { DeclaredDependency } from "./declared-dependencies";
+import { rowTooNewNote } from "./too-new";
 import { largestJump, type UpdateTarget, versionJump } from "./update-targets";
 import {
   type AvailableUpdate,
   type AvailableUpdateProject,
   type AvailableUpdateWorkspace,
+  type TooNewNote,
   UpdateChange,
   UpdateRowKind,
   UpdateTargetKind,
@@ -22,6 +24,8 @@ import {
 export interface WorkspaceUpdate {
   dependency: DeclaredDependency;
   target: UpdateTarget;
+  /** The newest version above the target that is still too new */
+  too_new_note?: TooNewNote | null;
 }
 
 // The row a workspace update belongs to: package, target kind and target version.
@@ -122,6 +126,7 @@ export function updateRows(items: WorkspaceUpdate[]): AvailableUpdate[] {
       eligible_on: new Date(
         Math.max(...group.map((i) => i.target.eligible_on.getTime())),
       ),
+      too_new_note: rowTooNewNote(group.map((i) => i.too_new_note)),
       project_count: projects.length,
       projects,
     };

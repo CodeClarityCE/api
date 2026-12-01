@@ -8,8 +8,8 @@ import { MembershipsRepository } from "src/base_modules/shared/repositories";
 
 import { declaredDependencies } from "./declared-dependencies";
 import { packageKey, publishedVersions } from "./published-versions";
-import { compareRows, updateRows, type WorkspaceUpdate } from "./update-rows";
-import { updateTargets } from "./update-targets";
+import { tabOrder, tabUpdates } from "./tab-updates";
+import { updateRows, type WorkspaceUpdate } from "./update-rows";
 import type {
   AvailableUpdatesList,
   AvailableUpdatesQuery,
@@ -28,7 +28,7 @@ export class AvailableUpdatesService {
   ) {}
 
   /**
-   * The eligible updates of the organization's projects, newest eligibility first.
+   * The updates of the organization's projects in the requested tab, in that tab's order.
    * @throws {NotAuthorized} if the user is not a member of the organization
    */
   async list(
@@ -53,19 +53,20 @@ export class AvailableUpdatesService {
     ]);
     const now = new Date();
     const items: WorkspaceUpdate[] = declared.flatMap((dependency) =>
-      updateTargets(
-        dependency.version,
+      tabUpdates(
+        query.tab,
+        dependency,
         versions.get(packageKey(dependency.ecosystem, dependency.name)) ?? [],
         minimumAge(dependency.project_id),
         now,
-      ).map((target) => ({ dependency, target })),
+      ),
     );
 
-    const rows = updateRows(items).sort(compareRows);
+    const rows = updateRows(items).sort(tabOrder(query.tab));
     return { rows: query.limit ? rows.slice(0, query.limit) : rows };
   }
 
-  /** The minimum release age in days that applies to each project of the organization. */
+  /** The minimum release age in days of each project: its override, else the organization's. */
   private async minimumReleaseAge(
     orgId: string,
   ): Promise<(projectId: string) => number> {
@@ -73,7 +74,16 @@ export class AvailableUpdatesService {
       `SELECT minimum_release_age_days AS days FROM organization WHERE id = $1`,
       [orgId],
     );
+    const overrides: { id: string; days: number }[] =
+      await this.dataSource.query(
+        `SELECT p.id, p.minimum_release_age_days AS days
+         FROM project p
+         JOIN organization_projects_project op ON op."projectId" = p.id
+         WHERE op."organizationId" = $1 AND p.minimum_release_age_days IS NOT NULL`,
+        [orgId],
+      );
     const days = org?.days ?? 2;
-    return () => days;
+    const byProject = new Map(overrides.map((o) => [o.id, o.days]));
+    return (projectId) => byProject.get(projectId) ?? days;
   }
 }
