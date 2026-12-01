@@ -150,8 +150,8 @@ export class FixNextService {
   }
 }
 
-// The worst vulnerability among the instances: severity, then score, then id.
-function worstVulnerability(instances: RemediationInstance[]): string {
+/** The worst vulnerability among the instances: severity, then score, then id. */
+export function worstVulnerability(instances: RemediationInstance[]): string {
   const rank = (i: RemediationInstance): number =>
     severityRank(i.severity_class);
   const [worst] = [...instances].sort(

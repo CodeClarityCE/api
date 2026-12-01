@@ -12,6 +12,7 @@ import type { UnsignalledRow } from "./update-signals";
 import { largestJump, type UpdateTarget, versionJump } from "./update-targets";
 import {
   type AvailableUpdate,
+  type AvailableUpdateMember,
   type AvailableUpdateWorkspace,
   UpdateChange,
   UpdateRowKind,
@@ -22,6 +23,24 @@ import {
 export interface WorkspaceUpdate {
   dependency: DeclaredDependency;
   target: UpdateTarget;
+}
+
+/** What a row says beyond its packages and projects, from data loaded apart (see update-details.ts). */
+export interface RowDescriber {
+  /** The row's impact and the vulnerabilities it resolves */
+  row(
+    items: WorkspaceUpdate[],
+  ): Pick<
+    AvailableUpdate,
+    | "impact"
+    | "impact_reasons"
+    | "resolved_vulnerability_count"
+    | "resolved_vulnerability_id"
+  >;
+  /** One member's changelog and new dependencies, from that member's items */
+  member(
+    items: WorkspaceUpdate[],
+  ): Pick<AvailableUpdateMember, "changelog_url" | "new_dependencies">;
 }
 
 // The row a workspace update belongs to: package, target kind and target version.
@@ -90,7 +109,10 @@ function projectsOf(items: WorkspaceUpdate[]): UnsignalledRow["projects"] {
 }
 
 /** One row per package, target kind and target version, across projects. */
-export function updateRows(items: WorkspaceUpdate[]): UnsignalledRow[] {
+export function updateRows(
+  items: WorkspaceUpdate[],
+  describe: RowDescriber,
+): UnsignalledRow[] {
   const groups = new Map<string, WorkspaceUpdate[]>();
   for (const item of items) {
     const key = rowKey(item);
@@ -116,12 +138,14 @@ export function updateRows(items: WorkspaceUpdate[]): UnsignalledRow[] {
           jump: largestJump(
             resolved.map((v) => versionJump(v, target.version)),
           ),
+          ...describe.member(group),
         },
       ],
       // Projects may wait different ages; the row is eligible once all of them are.
       eligible_on: new Date(
         Math.max(...group.map((i) => i.target.eligible_on.getTime())),
       ),
+      ...describe.row(group),
       project_count: projects.length,
       projects,
     };
