@@ -11,6 +11,7 @@ import {
   Max,
   MaxLength,
   Min,
+  ValidateIf,
   ValidateNested,
 } from "class-validator";
 
@@ -154,6 +155,14 @@ export class OrganizationSettingsUpdateBody {
   @Min(1)
   @Max(365)
   freshness_threshold_days?: number;
+
+  /** Days a version must have been published before an update to it is eligible; 0 offers it at once */
+  @ApiProperty({ required: false, minimum: 0, maximum: 365 })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsInt()
+  @Min(0)
+  @Max(365)
+  minimum_release_age_days?: number;
 
   /** Whether new tickets get due dates from the service level targets */
   @ApiProperty({ required: false })

@@ -50,6 +50,14 @@ export enum ActionType {
   OrganizationTokenCreated = "OrganizationTokenCreated",
   OrganizationTokenUsed = "OrganizationTokenUsed",
   OrganizationTokenRevoked = "OrganizationTokenRevoked",
+  OrganizationMinimumReleaseAgeChanged = "OrganizationMinimumReleaseAgeChanged",
+  ProjectMinimumReleaseAgeChanged = "ProjectMinimumReleaseAgeChanged",
+  UpdateHoldPlaced = "UpdateHoldPlaced",
+  UpdateHoldLifted = "UpdateHoldLifted",
+  UpdateGroupCreated = "UpdateGroupCreated",
+  UpdateGroupEdited = "UpdateGroupEdited",
+  UpdateGroupDeleted = "UpdateGroupDeleted",
+  UpdateGroupSuggestionDismissed = "UpdateGroupSuggestionDismissed",
 }
 
 /********************************************/
@@ -123,6 +131,14 @@ const actionTypeSeverityMapping = new Map<ActionType, ActionSeverity>([
   [ActionType.OrganizationTokenCreated, ActionSeverity.Critical],
   [ActionType.OrganizationTokenUsed, ActionSeverity.Low],
   [ActionType.OrganizationTokenRevoked, ActionSeverity.Critical],
+  [ActionType.OrganizationMinimumReleaseAgeChanged, ActionSeverity.Medium],
+  [ActionType.ProjectMinimumReleaseAgeChanged, ActionSeverity.Medium],
+  [ActionType.UpdateHoldPlaced, ActionSeverity.Low],
+  [ActionType.UpdateHoldLifted, ActionSeverity.Low],
+  [ActionType.UpdateGroupCreated, ActionSeverity.Medium],
+  [ActionType.UpdateGroupEdited, ActionSeverity.Medium],
+  [ActionType.UpdateGroupDeleted, ActionSeverity.Medium],
+  [ActionType.UpdateGroupSuggestionDismissed, ActionSeverity.Low],
 ]);
 
 export function getSeverityOfAction(action: ActionType): ActionSeverity {
@@ -155,6 +171,17 @@ const actionTypeClassMapping = new Map<ActionType, ActionClassType>([
   [ActionType.OrganizationTokenCreated, ActionClassType.Organization],
   [ActionType.OrganizationTokenUsed, ActionClassType.Organization],
   [ActionType.OrganizationTokenRevoked, ActionClassType.Organization],
+  [
+    ActionType.OrganizationMinimumReleaseAgeChanged,
+    ActionClassType.Organization,
+  ],
+  [ActionType.ProjectMinimumReleaseAgeChanged, ActionClassType.Project],
+  [ActionType.UpdateHoldPlaced, ActionClassType.Organization],
+  [ActionType.UpdateHoldLifted, ActionClassType.Organization],
+  [ActionType.UpdateGroupCreated, ActionClassType.Organization],
+  [ActionType.UpdateGroupEdited, ActionClassType.Organization],
+  [ActionType.UpdateGroupDeleted, ActionClassType.Organization],
+  [ActionType.UpdateGroupSuggestionDismissed, ActionClassType.Organization],
 ]);
 
 export function getTypeClassOfAction(action: ActionType): ActionClassType {

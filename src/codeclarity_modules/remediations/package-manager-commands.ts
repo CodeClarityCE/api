@@ -34,6 +34,8 @@ export interface ForceSpec {
 interface ManagerInfo {
   add: string;
   addDev: string;
+  // Moves the lockfile to the newest version the declared range allows.
+  update: string;
   // Joins a package name and version range, such as "express@^5.0.1".
   spec: (name: string, range: string) => string;
   // Runs a command for a workspace other than the root.
@@ -64,6 +66,7 @@ const MANAGERS: Record<PackageManager, ManagerInfo> = {
   npm: {
     add: "npm install",
     addDev: "npm install --save-dev",
+    update: "npm update",
     spec: npmSpec,
     inWorkspace: (command, workspace) =>
       `${command} --workspace ${shellArg(workspace)}`,
@@ -72,6 +75,7 @@ const MANAGERS: Record<PackageManager, ManagerInfo> = {
   yarn: {
     add: "yarn add",
     addDev: "yarn add --dev",
+    update: "yarn upgrade",
     spec: npmSpec,
     inWorkspace: cdInto,
     force: npmPkgSet("resolutions", "yarn install"),
@@ -79,6 +83,7 @@ const MANAGERS: Record<PackageManager, ManagerInfo> = {
   pnpm: {
     add: "pnpm add",
     addDev: "pnpm add --save-dev",
+    update: "pnpm update",
     spec: npmSpec,
     inWorkspace: (command, workspace) =>
       `${command} --filter ${shellArg(`./${workspace}`)}`,
@@ -94,6 +99,7 @@ const MANAGERS: Record<PackageManager, ManagerInfo> = {
   bun: {
     add: "bun add",
     addDev: "bun add --dev",
+    update: "bun update",
     spec: npmSpec,
     inWorkspace: cdInto,
     force: npmPkgSet("overrides", "bun install"),
@@ -101,6 +107,7 @@ const MANAGERS: Record<PackageManager, ManagerInfo> = {
   composer: {
     add: "composer require",
     addDev: "composer require --dev",
+    update: "composer update",
     spec: (name, range) => shellArg(`${name}:${range}`),
     inWorkspace: cdInto,
     force: ({ workspace, name }) => ({
@@ -144,6 +151,27 @@ export function upgradeCommand(
       manager,
       `${add} ${info.spec(upgrade.name, `^${upgrade.version}`)}`,
       upgrade.workspace,
+    ),
+    manifest_edit: null,
+  };
+}
+
+/** One package to move within its declared range, without touching the manifest. */
+export interface UpdateInRangeSpec {
+  workspace: string;
+  name: string;
+}
+
+/** The command that updates one dependency in the lockfile, within its declared range. */
+export function updateCommand(
+  manager: PackageManager,
+  update: UpdateInRangeSpec,
+): RemediationCommand {
+  return {
+    command: inWorkspace(
+      manager,
+      `${MANAGERS[manager].update} ${shellArg(update.name)}`,
+      update.workspace,
     ),
     manifest_edit: null,
   };

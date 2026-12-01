@@ -760,6 +760,11 @@ export class OrganizationsService {
       organization.freshness_threshold_days =
         settingsBody.freshness_threshold_days;
     }
+    const previousReleaseAge = organization.minimum_release_age_days;
+    if (settingsBody.minimum_release_age_days !== undefined) {
+      organization.minimum_release_age_days =
+        settingsBody.minimum_release_age_days;
+    }
     if (settingsBody.service_level_targets_enabled !== undefined) {
       organization.service_level_targets_enabled =
         settingsBody.service_level_targets_enabled;
@@ -772,6 +777,15 @@ export class OrganizationsService {
     }
 
     await this.organizationsRepository.saveOrganization(organization);
+
+    if (organization.minimum_release_age_days !== previousReleaseAge) {
+      await this.organizationLoggerService.addAuditLog(
+        ActionType.OrganizationMinimumReleaseAgeChanged,
+        `The User changed the minimum release age from ${previousReleaseAge} to ${organization.minimum_release_age_days} days.`,
+        orgId,
+        user.userId,
+      );
+    }
   }
 }
 

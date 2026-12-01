@@ -13,6 +13,8 @@ import { IntegrationsModule } from "../integrations/integrations.module";
 import { OrganizationsModule } from "../organizations/organizations.module";
 
 import { ProjectRowsModule } from "./project-rows.module";
+import { ProjectSettingsController } from "./project-settings.controller";
+import { ProjectSettingsService } from "./project-settings.service";
 import { ProjectMemberService } from "./projectMember.service";
 import { ProjectController } from "./projects.controller";
 import { ProjectService } from "./projects.service";
@@ -30,7 +32,7 @@ import { ProjectService } from "./projects.service";
     TypeOrmModule.forFeature([Project, RepositoryCache], "codeclarity"),
   ],
   exports: [ProjectService, ProjectMemberService],
-  providers: [ProjectMemberService, ProjectService],
-  controllers: [ProjectController],
+  providers: [ProjectMemberService, ProjectService, ProjectSettingsService],
+  controllers: [ProjectController, ProjectSettingsController],
 })
 export class ProjectsModule {}

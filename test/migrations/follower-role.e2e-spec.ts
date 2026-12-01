@@ -86,6 +86,32 @@ const MARK_DONE = `UPDATE "analysis" AS "analysis" SET status = CASE WHEN status
 
 const MARK_FAILED = `UPDATE "analysis" AS "analysis" SET status = 'failure', failure_reason = COALESCE(failure_reason, 'Could not import the packages.'), config = jsonb_set(COALESCE(config, '{}'::jsonb), '{package_imports_done}', COALESCE(config->'package_imports_done', '{}'::jsonb) || jsonb_build_object('javascript'::text, '2026-11-27T00:00:00Z'::text)) WHERE (id = $1) AND (status NOT IN ('completed', 'failure', 'cancelled'))`;
 
+// The daily refresh's read of declared top-level dependencies, as bun renders it.
+const TOP_LEVEL_DEPENDENCIES = `
+WITH current_analysis AS (
+  SELECT DISTINCT ON (a."projectId") a.id
+  FROM analysis a
+  JOIN project p ON p.id = a."projectId"
+  WHERE a.vulnerability_instances_stored_on IS NOT NULL
+    AND a.vulnerability_instances_have_results
+    AND (p.default_branch = '' OR a.branch = p.default_branch)
+  ORDER BY a."projectId", a.created_on DESC, a.id DESC
+), workspace AS (
+  SELECT r.plugin, ws.value->'start' AS start
+  FROM current_analysis c
+  JOIN result r ON r."analysisId" = c.id AND r.plugin IN ('js-sbom', 'php-sbom')
+  CROSS JOIN LATERAL jsonb_each(CASE WHEN jsonb_typeof(r.result->'workspaces') = 'object'
+    THEN r.result->'workspaces' ELSE '{}'::jsonb END) ws
+)
+SELECT DISTINCT w.plugin, dep->>'name' AS name
+FROM workspace w
+CROSS JOIN LATERAL jsonb_array_elements(
+  (CASE WHEN jsonb_typeof(w.start->'dependencies') = 'array' THEN w.start->'dependencies' ELSE '[]'::jsonb END) ||
+  (CASE WHEN jsonb_typeof(w.start->'dev_dependencies') = 'array' THEN w.start->'dev_dependencies' ELSE '[]'::jsonb END)
+) dep
+WHERE COALESCE(dep->>'name', '') <> ''
+ORDER BY 1, 2`;
+
 const access = (withPassword = true): ReturnType<typeof followerAccess> =>
   followerAccess({
     role: follower,
@@ -204,6 +230,44 @@ describe("The package follower's role", () => {
     });
   });
 
+  it("reads the declared top-level dependencies of current analyses", async () => {
+    const [project] = await query<{ id: string }>(
+      databases.codeclarity,
+      `INSERT INTO "project" (added_on, integration_type, integration_provider, invalid, downloaded, default_branch, url, name, description, type)
+       VALUES (now(), 'VCS', 'GITHUB', false, true, 'main', 'https://example.com/app', 'app', '', 'VCS') RETURNING id`,
+    );
+    const [current] = await query<{ id: string }>(
+      databases.codeclarity,
+      `INSERT INTO "analysis" (created_on, config, status, steps, branch, "projectId", vulnerability_instances_stored_on, vulnerability_instances_have_results)
+       VALUES (now(), '{}', 'completed', '[]', 'main', $1, now(), true) RETURNING id`,
+      [project!.id],
+    );
+    await query(
+      databases.codeclarity,
+      `INSERT INTO "result" (result, plugin, "analysisId") VALUES ($1, 'js-sbom', $2)`,
+      [
+        JSON.stringify({
+          workspaces: {
+            ".": {
+              start: {
+                dependencies: [{ name: "vue" }],
+                dev_dependencies: [{ name: "vitest" }],
+              },
+            },
+          },
+        }),
+        current!.id,
+      ],
+    );
+
+    await expect(
+      as(follower, "codeclarity", TOP_LEVEL_DEPENDENCIES),
+    ).resolves.toEqual([
+      { plugin: "js-sbom", name: "vitest" },
+      { plugin: "js-sbom", name: "vue" },
+    ]);
+  });
+
   it.each([
     ["knowledge", `DELETE FROM "package"`],
     [
@@ -214,6 +278,10 @@ describe("The package follower's role", () => {
     ["codeclarity", `UPDATE "analysis" SET steps = '[]'`],
     ["codeclarity", `SELECT * FROM "user"`],
     ["codeclarity", `DELETE FROM "analysis"`],
+    ["codeclarity", `SELECT url FROM "project"`],
+    ["codeclarity", `SELECT id FROM "result"`],
+    ["codeclarity", `SELECT "organizationId" FROM "analysis"`],
+    ["codeclarity", `UPDATE "result" SET plugin = plugin`],
   ] as [Database, string][])(
     "may not do anything else in %s: %s",
     async (db, sql) => {
