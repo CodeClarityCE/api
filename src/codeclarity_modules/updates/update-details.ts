@@ -1,6 +1,5 @@
 import type { DataSource } from "typeorm";
 
-import { worstVulnerability } from "src/codeclarity_modules/remediations/fix-next.service";
 import {
   compareVersions,
   covered,
@@ -10,6 +9,7 @@ import {
   RemediationKind,
 } from "src/codeclarity_modules/remediations/remediation.types";
 import type { RemediationsService } from "src/codeclarity_modules/remediations/remediations.service";
+import { worstVulnerability } from "src/codeclarity_modules/remediations/worst-vulnerability";
 import type { VersionRange } from "src/codeclarity_modules/vulnerability_instances/organization-vulnerabilities.types";
 
 import { type PackageFacts, packageFacts } from "./package-facts";
