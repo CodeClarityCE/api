@@ -166,31 +166,31 @@ export function updateRows(
   items: WorkspaceUpdate[],
   describe: RowDescriber,
 ): UnsignalledRow[] {
-  const groups = new Map<string, WorkspaceUpdate[]>();
+  const byRow = new Map<string, WorkspaceUpdate[]>();
   for (const item of items) {
     const key = rowKey(item);
-    groups.set(key, [...(groups.get(key) ?? []), item]);
+    byRow.set(key, [...(byRow.get(key) ?? []), item]);
   }
-  return [...groups.entries()].map(([key, group]) => {
-    const { target, group: updateGroup } = group[0]!;
-    const members = byMember(group).map((own) => memberOf(own, describe));
-    const projects = projectsOf(group);
+  return [...byRow.entries()].map(([key, rowItems]) => {
+    const { target, group } = rowItems[0]!;
+    const members = byMember(rowItems).map((own) => memberOf(own, describe));
+    const projects = projectsOf(rowItems);
     return {
       // A group row's key names each member's target, so it changes with any of them.
-      key: updateGroup
+      key: group
         ? `${key}:${members.map((m) => `${m.ecosystem}/${m.package}@${m.target_version}`).join(",")}`
         : key,
-      kind: updateGroup ? UpdateRowKind.Group : UpdateRowKind.Package,
-      update_group_id: updateGroup?.id ?? null,
-      update_group_name: updateGroup?.name ?? null,
+      kind: group ? UpdateRowKind.Group : UpdateRowKind.Package,
+      update_group_id: group?.id ?? null,
+      update_group_name: group?.name ?? null,
       target_kind: target.kind,
       members,
       // Projects may wait different ages; the row is eligible once all of them are.
       eligible_on: new Date(
-        Math.max(...group.map((i) => i.target.eligible_on.getTime())),
+        Math.max(...rowItems.map((i) => i.target.eligible_on.getTime())),
       ),
-      ...describe.row(group),
-      too_new_note: rowTooNewNote(group.map((i) => i.too_new_note)),
+      ...describe.row(rowItems),
+      too_new_note: rowTooNewNote(rowItems.map((i) => i.too_new_note)),
       project_count: projects.length,
       projects,
       hold: null,

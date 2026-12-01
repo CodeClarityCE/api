@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
-import { Transform, Type } from "class-transformer";
+import { Type } from "class-transformer";
 import {
   ArrayMaxSize,
   ArrayMinSize,
@@ -20,6 +20,7 @@ import {
   type ValidatorConstraintInterface,
 } from "class-validator";
 
+import { Trim } from "./trim";
 import { HoldBoundKind, UpdateEcosystem } from "./updates.types";
 
 // A package hold names no group; a group hold names no package.
@@ -120,9 +121,7 @@ export class CreateUpdateHoldBody {
 
   /** Why the update cannot be taken */
   @ApiProperty()
-  @Transform(({ value }: { value: unknown }) =>
-    typeof value === "string" ? value.trim() : value,
-  )
+  @Trim()
   @IsString()
   @IsNotEmpty()
   @MaxLength(2000)

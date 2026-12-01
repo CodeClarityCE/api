@@ -19,13 +19,18 @@ export function dependencyUpdates(
   now: Date,
   group: UpdateGroupRef | null,
 ): WorkspaceUpdate[] {
-  const resolved = dependency.version;
-  let targets = updateTargets(resolved, versions, minimumAgeDays, now);
+  const context = {
+    resolved: dependency.version,
+    versions,
+    minimumAgeDays,
+    now,
+  };
+  let targets = updateTargets(context);
   if (targets.length === 0) {
-    const waiting = tooNewTarget(resolved, versions, minimumAgeDays, now);
+    const waiting = tooNewTarget(context);
     targets = waiting ? [waiting] : [];
   }
-  const notes = tooNewNotes(resolved, versions, minimumAgeDays, now, targets);
+  const notes = tooNewNotes(context, targets);
   return targets.map((target, i) => ({
     dependency,
     target,

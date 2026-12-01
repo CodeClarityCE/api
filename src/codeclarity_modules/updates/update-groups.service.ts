@@ -172,10 +172,11 @@ export class UpdateGroupsService {
     }
   }
 
-  private async requireAdmin(
-    orgId: string,
-    user: AuthenticatedUser,
-  ): Promise<void> {
+  /**
+   * Refuses anyone but an admin of the organization; group suggestions share it.
+   * @throws {NotAuthorized} if the user is not an admin of the organization
+   */
+  async requireAdmin(orgId: string, user: AuthenticatedUser): Promise<void> {
     await this.membershipsRepository.hasRequiredRole(
       orgId,
       user.userId,

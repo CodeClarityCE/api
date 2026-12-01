@@ -1,5 +1,4 @@
 import { ApiProperty } from "@nestjs/swagger";
-import { Transform } from "class-transformer";
 import {
   ArrayMaxSize,
   ArrayMinSize,
@@ -10,14 +9,13 @@ import {
   MaxLength,
 } from "class-validator";
 
-const trim = ({ value }: { value: unknown }): unknown =>
-  typeof value === "string" ? value.trim() : value;
+import { Trim } from "./trim";
 
 /** An update group to create, or what an edit saves. */
 export class UpdateGroupBody {
   /** Unique in the organization */
   @ApiProperty()
-  @Transform(trim)
+  @Trim()
   @IsString()
   @IsNotEmpty()
   @MaxLength(100)
@@ -25,11 +23,7 @@ export class UpdateGroupBody {
 
   /** Glob-style package name patterns: "*" matches any run of characters, "?" one */
   @ApiProperty({ type: [String], example: ["eslint*", "@typescript-eslint/*"] })
-  @Transform(({ value }: { value: unknown }) =>
-    Array.isArray(value)
-      ? value.map((p: unknown) => (typeof p === "string" ? p.trim() : p))
-      : value,
-  )
+  @Trim()
   @IsArray()
   @ArrayMinSize(1)
   @ArrayMaxSize(50)

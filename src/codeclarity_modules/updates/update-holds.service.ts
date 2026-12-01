@@ -6,7 +6,10 @@ import { AuthenticatedUser } from "src/base_modules/auth/auth.types";
 import { OrganizationLoggerService } from "src/base_modules/organizations/log/organizationLogger.service";
 import { ActionType } from "src/base_modules/organizations/log/orgAuditLog.types";
 import { MemberRole } from "src/base_modules/organizations/memberships/orgMembership.types";
-import { MembershipsRepository } from "src/base_modules/shared/repositories";
+import {
+  MembershipsRepository,
+  ProjectsRepository,
+} from "src/base_modules/shared/repositories";
 import { EntityNotFound } from "src/types/error.types";
 
 import { groupOf, type UpdateGroupRef } from "./update-group-patterns";
@@ -65,6 +68,7 @@ function sortedMembers(members: HeldMemberVersion[]): HeldMemberVersion[] {
 export class UpdateHoldsService {
   constructor(
     private readonly membershipsRepository: MembershipsRepository,
+    private readonly projectsRepository: ProjectsRepository,
     private readonly organizationLogger: OrganizationLoggerService,
     @InjectDataSource("codeclarity") private readonly dataSource: DataSource,
     private readonly groups: UpdateGroupsService,
@@ -202,13 +206,7 @@ export class UpdateHoldsService {
 
   // The project's name, when the organization has it.
   private async projectName(orgId: string, projectId: string): Promise<string> {
-    const [project]: { name: string }[] = await this.dataSource.query(
-      `SELECT p.name FROM project p
-       JOIN organization_projects_project op ON op."projectId" = p.id
-       WHERE op."organizationId" = $1 AND p.id = $2`,
-      [orgId, projectId],
-    );
-    if (!project) throw new EntityNotFound();
-    return project.name;
+    await this.projectsRepository.doesProjectBelongToOrg(projectId, orgId);
+    return (await this.projectsRepository.getProjectById(projectId)).name;
   }
 }

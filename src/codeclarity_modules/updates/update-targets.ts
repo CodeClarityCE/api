@@ -7,13 +7,22 @@ import {
 
 import { UpdateTargetKind, VersionJump } from "./updates.types";
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+/** One day in milliseconds. */
+export const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** One version of a package and when the registry says it was published. */
 export interface PublishedVersion {
   version: string;
   /** Null when the registry gave no date */
   published_on: Date | null;
+}
+
+/** What every target computation reads: the resolved version, the package's versions, the minimum age and now. */
+export interface ReleaseContext {
+  resolved: string;
+  versions: PublishedVersion[];
+  minimumAgeDays: number;
+  now: Date;
 }
 
 /** A version an update can go to, with its dates. */
@@ -41,11 +50,11 @@ export const eligibleOn = (published: Date, days: number): Date =>
  * The releases later than `resolved` that have a publish date, with when each becomes eligible, oldest first.
  * Prereleases, versions that do not parse and versions with no date are left out.
  */
-export function newerReleases(
-  resolved: string,
-  versions: PublishedVersion[],
-  minimumAgeDays: number,
-): Omit<UpdateTarget, "kind">[] {
+export function newerReleases({
+  resolved,
+  versions,
+  minimumAgeDays,
+}: ReleaseContext): Omit<UpdateTarget, "kind">[] {
   return versions
     .filter(
       (v): v is { version: string; published_on: Date } =>
@@ -65,16 +74,10 @@ export function newerReleases(
  * Up to two targets for a resolved version: the newest eligible release in its major,
  * and the newest eligible release overall when that is in a later major.
  */
-export function updateTargets(
-  resolved: string,
-  versions: PublishedVersion[],
-  minimumAgeDays: number,
-  now: Date,
-): UpdateTarget[] {
+export function updateTargets(context: ReleaseContext): UpdateTarget[] {
+  const { resolved, now } = context;
   if (!isRelease(resolved)) return [];
-  const eligible = newerReleases(resolved, versions, minimumAgeDays).filter(
-    (v) => v.eligible_on <= now,
-  );
+  const eligible = newerReleases(context).filter((v) => v.eligible_on <= now);
   const sameMajor = eligible.filter((v) => inCurrentMajor(resolved, v.version));
   const targets: UpdateTarget[] = [];
   const inMajor = sameMajor.at(-1);
