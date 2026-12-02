@@ -3,6 +3,7 @@ import type { DataSource } from "typeorm";
 import { versionLicense } from "src/codeclarity_modules/knowledge/package/version-license";
 import {
   type PackageSourceRecord,
+  type SourceRepository,
   sourceRepository,
 } from "src/codeclarity_modules/vulnerability_instances/diff-links";
 
@@ -12,7 +13,7 @@ import {
   languageOf,
 } from "./ecosystems";
 import { packageKey } from "./published-versions";
-import { type UpdateEcosystem } from "./updates.types";
+import { UpdateEcosystem } from "./updates.types";
 
 /** What the knowledge data says about one version of a package. */
 export interface VersionFacts {
@@ -22,22 +23,41 @@ export interface VersionFacts {
   dependencies: string[];
   /** Everything the mirror stored about the version, as `version.extra` */
   extra: Record<string, unknown>;
+  /** The commit the version was published from, when the registry recorded it */
+  commit: string | null;
 }
 
 /** What the knowledge data says about one package. */
 export interface PackageFacts {
   changelog_url: string | null;
+  /** Its GitHub or GitLab repository, from its source, else its homepage */
+  repository: SourceRepository | null;
   /** Only the versions asked for */
   versions: Map<string, VersionFacts>;
 }
 
 /** The releases page of the package's GitHub or GitLab repository, else its homepage. */
-function changelogUrl(record: PackageSourceRecord): string | null {
-  const repository = sourceRepository(record);
+function changelogUrl(
+  record: PackageSourceRecord,
+  repository: SourceRepository | null,
+): string | null {
   if (repository) {
     return `${repository.url}${repository.host === "gitlab" ? "/-/releases" : "/releases"}`;
   }
   return record.homepage === "" ? null : record.homepage;
+}
+
+// npm's gitHead, else Packagist's source reference, as the mirrors store them.
+function publishedCommit(
+  ecosystem: UpdateEcosystem,
+  extra: Record<string, unknown>,
+): string | null {
+  const commit =
+    ecosystem === UpdateEcosystem.Npm
+      ? extra["git_head"]
+      : (extra["source"] as { reference?: unknown } | null | undefined)
+          ?.reference;
+  return typeof commit === "string" && commit !== "" ? commit : null;
 }
 
 /**
@@ -79,7 +99,12 @@ export async function packageFacts(
     const key = packageKey(ecosystem, row.name);
     let facts = result.get(key);
     if (!facts) {
-      facts = { changelog_url: changelogUrl(row), versions: new Map() };
+      const repository = sourceRepository(row);
+      facts = {
+        changelog_url: changelogUrl(row, repository),
+        repository,
+        versions: new Map(),
+      };
       result.set(key, facts);
     }
     if (row.version === null) continue;
@@ -94,6 +119,7 @@ export async function packageFacts(
         .filter((name) => !isPlatformRequirement(ecosystem, name))
         .sort(),
       extra,
+      commit: publishedCommit(ecosystem, extra),
     });
   }
   return result;
