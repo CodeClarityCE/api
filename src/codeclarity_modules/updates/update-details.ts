@@ -10,6 +10,11 @@ import {
 } from "src/codeclarity_modules/remediations/remediation.types";
 import type { RemediationsService } from "src/codeclarity_modules/remediations/remediations.service";
 import { worstVulnerability } from "src/codeclarity_modules/remediations/worst-vulnerability";
+import {
+  type PublishedVersion,
+  registryDiffCommand,
+  sourceChangesLink,
+} from "src/codeclarity_modules/vulnerability_instances/diff-links";
 import type { VersionRange } from "src/codeclarity_modules/vulnerability_instances/organization-vulnerabilities.types";
 
 import { type PackageFacts, packageFacts } from "./package-facts";
@@ -17,6 +22,7 @@ import { packageKey } from "./published-versions";
 import { impactOf, type ImpactSignals, newDependencies } from "./update-impact";
 import type { RowDescriber, WorkspaceUpdate } from "./update-rows";
 import { versionJump } from "./update-targets";
+import { type AvailableUpdateMember, UpdateEcosystem } from "./updates.types";
 import { vulnerableRanges } from "./vulnerable-ranges";
 
 const keyOf = ({ dependency }: WorkspaceUpdate): string =>
@@ -62,6 +68,34 @@ const resolvedBy = (
       compareVersions(r.target_version, item.target.version) <= 0,
   );
 
+// A member's source and published changes, from its oldest resolved version to its target.
+function changesOf(
+  items: WorkspaceUpdate[],
+  data: UpdateDetailsData,
+): Pick<AvailableUpdateMember, "source_changes" | "published_changes_command"> {
+  const { dependency, target } = items[0]!;
+  const facts = data.facts.get(keyOf(items[0]!));
+  const [oldest] = items
+    .map((item) => item.dependency.version)
+    .sort(compareVersions);
+  const published = (version: string): PublishedVersion => ({
+    version,
+    commit: facts?.versions.get(version)?.commit ?? null,
+  });
+  return {
+    source_changes: sourceChangesLink(
+      facts?.repository ?? null,
+      published(oldest!),
+      published(target.version),
+    ),
+    published_changes_command:
+      dependency.ecosystem === UpdateEcosystem.Npm
+        ? (registryDiffCommand(dependency.name, "npm", oldest!, target.version)
+            ?.command ?? null)
+        : null,
+  };
+}
+
 /** Describes rows from data already loaded. */
 function describeUpdates(data: UpdateDetailsData): RowDescriber {
   return {
@@ -80,6 +114,7 @@ function describeUpdates(data: UpdateDetailsData): RowDescriber {
     },
     member: (items) => ({
       changelog_url: data.facts.get(keyOf(items[0]!))?.changelog_url ?? null,
+      ...changesOf(items, data),
       new_dependencies: [
         ...new Set(
           items.flatMap((item) => newDependencies(signalsOf(item, data))),
