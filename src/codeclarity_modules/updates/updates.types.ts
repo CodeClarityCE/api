@@ -4,7 +4,9 @@ import { IsEnum, IsInt, IsOptional, IsUUID, Max, Min } from "class-validator";
 
 import {
   type Host,
+  SOURCE_HOSTS,
   SourceChangesBasis,
+  type SourceChangesLink,
 } from "src/codeclarity_modules/vulnerability_instances/diff-links";
 
 /** Which list of available updates to read. */
@@ -102,11 +104,11 @@ export class AvailableUpdatesQuery {
 }
 
 /** A compare view of a member's source changes, from its oldest resolved version to its target. */
-export class SourceChanges {
+export class SourceChanges implements SourceChangesLink {
   @ApiProperty()
   url!: string;
 
-  @ApiProperty({ enum: ["github", "gitlab"] })
+  @ApiProperty({ enum: SOURCE_HOSTS })
   host!: Host;
 
   /** Commits when the registry recorded both, else guessed tags */

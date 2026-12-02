@@ -11,9 +11,9 @@ import {
 import type { RemediationsService } from "src/codeclarity_modules/remediations/remediations.service";
 import { worstVulnerability } from "src/codeclarity_modules/remediations/worst-vulnerability";
 import {
-  type PublishedVersion,
   registryDiffCommand,
   sourceChangesLink,
+  type VersionCommit,
 } from "src/codeclarity_modules/vulnerability_instances/diff-links";
 import type { VersionRange } from "src/codeclarity_modules/vulnerability_instances/organization-vulnerabilities.types";
 
@@ -78,7 +78,7 @@ function changesOf(
   const [oldest] = items
     .map((item) => item.dependency.version)
     .sort(compareVersions);
-  const published = (version: string): PublishedVersion => ({
+  const published = (version: string): VersionCommit => ({
     version,
     commit: facts?.versions.get(version)?.commit ?? null,
   });
