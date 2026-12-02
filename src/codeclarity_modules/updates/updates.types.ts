@@ -378,4 +378,12 @@ export class AvailableUpdatesList {
   /** The oldest registry fetch among the packages read; null when none was fetched */
   @ApiProperty({ nullable: true, type: Date })
   versions_as_of!: Date | null;
+
+  /** Rows the Too new tab lists for the same project filter */
+  @ApiProperty()
+  too_new_count!: number;
+
+  /** The soonest date a Too new tab row becomes eligible; null when there is none */
+  @ApiProperty({ nullable: true, type: Date })
+  too_new_eligible_on!: Date | null;
 }
