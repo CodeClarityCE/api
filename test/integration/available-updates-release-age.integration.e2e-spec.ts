@@ -19,6 +19,12 @@ interface AvailableUpdate {
   projects: { project_id: string; project_name: string }[];
 }
 
+interface UpdatesList {
+  rows: AvailableUpdate[];
+  too_new_count: number;
+  too_new_eligible_on: string | null;
+}
+
 const DAY = 24 * 60 * 60 * 1000;
 
 describe("Available updates: minimum release age (e2e)", () => {
@@ -72,6 +78,16 @@ describe("Available updates: minimum release age (e2e)", () => {
     );
     expect(response.statusCode).toBe(200);
     return (response.json() as { data: { rows: AvailableUpdate[] } }).data.rows;
+  };
+
+  const list = async (query = ""): Promise<UpdatesList> => {
+    const response = await testHelper.makeAuthenticatedRequest(
+      "GET",
+      `/org/${user.organization.id}/updates${query}`,
+      user.accessToken,
+    );
+    expect(response.statusCode).toBe(200);
+    return (response.json() as { data: UpdatesList }).data;
   };
 
   const projectDeclaring = async (
@@ -163,6 +179,69 @@ describe("Available updates: minimum release age (e2e)", () => {
         ["b", "same_major", "1.0.1"],
         ["a", "same_major", "1.0.1"],
       ]);
+    });
+  });
+
+  describe("too-new summary on the eligible list", () => {
+    it("counts the too-new tab's rows and names the soonest date one becomes eligible", async () => {
+      await projectDeclaring("api", ["a@1.0.0", "b@1.0.0", "c@1.0.0"]);
+      await seed.store();
+      await packages.publish({
+        name: "a",
+        versions: { "1.0.0": "60 days", "1.0.1": "12 hours" },
+      });
+      await packages.publish({
+        name: "b",
+        versions: { "1.0.0": "60 days", "1.0.1": "36 hours" },
+      });
+      await packages.publish({
+        name: "c",
+        versions: { "1.0.0": "60 days", "1.0.1": "10 days" },
+      });
+
+      const eligible = await list();
+      const tooNew = await updates("?tab=too_new");
+      expect(targets(eligible.rows)).toEqual([["c", "same_major", "1.0.1"]]);
+      expect(eligible.too_new_count).toBe(2);
+      expect(tooNew).toHaveLength(2);
+      // b was published 36 hours ago and waits two days: eligible in about half a day.
+      expect(eligible.too_new_eligible_on).toBe(tooNew[0]!.eligible_on);
+      expect(tooNew[0]!.members[0]!.package).toBe("b");
+    });
+
+    it("counts only the filtered project's too-new rows", async () => {
+      const api = await projectDeclaring("api", ["a@1.0.0"]);
+      await projectDeclaring("web", ["a@1.0.0", "b@1.0.0"]);
+      await seed.store();
+      await packages.publish({
+        name: "a",
+        versions: { "1.0.0": "60 days", "1.0.1": "36 hours" },
+      });
+      await packages.publish({
+        name: "b",
+        versions: { "1.0.0": "60 days", "1.0.1": "12 hours" },
+      });
+
+      expect((await list()).too_new_count).toBe(2);
+      const filtered = await list(`?project_id=${api}`);
+      const tooNew = await updates(`?tab=too_new&project_id=${api}`);
+      expect(targets(tooNew)).toEqual([["a", "same_major", "1.0.1"]]);
+      expect(filtered.too_new_count).toBe(1);
+      expect(filtered.too_new_eligible_on).toBe(tooNew[0]!.eligible_on);
+    });
+
+    it("is zero and null when nothing is too new", async () => {
+      await projectDeclaring("api", ["lodash@4.17.15"]);
+      await seed.store();
+      await packages.publish({
+        name: "lodash",
+        versions: { "4.17.15": "60 days", "4.17.21": "10 days" },
+      });
+
+      const eligible = await list();
+      expect(eligible.rows).toHaveLength(1);
+      expect(eligible.too_new_count).toBe(0);
+      expect(eligible.too_new_eligible_on).toBeNull();
     });
   });
 
