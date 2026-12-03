@@ -11,7 +11,7 @@ export const EXCEPTION_COVERS_SQL = `e."organizationId" = i."organizationId"
  * Condition on exception `e` matching vulnerability instance `i` and being
  * active at `at`, an SQL timestamp expression such as `now()` (ADR 0028).
  */
-function exceptionMatchesSql(at: string): string {
+export function exceptionMatchesSql(at: string): string {
   return `${EXCEPTION_COVERS_SQL}
     AND e.created_on <= ${at}
     AND (e.ended_on IS NULL OR e.ended_on > ${at})
