@@ -31,6 +31,8 @@ import {
 export interface HiddenFilters {
   show_contradicted?: boolean;
   show_retired?: boolean;
+  /** Keeps the findings an exception matches (ADR 0028) */
+  show_excepted?: boolean;
 }
 
 /** A workspace's findings after the hidden filters, with what they hid. */

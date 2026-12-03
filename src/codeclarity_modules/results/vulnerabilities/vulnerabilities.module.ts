@@ -11,6 +11,7 @@ import { AnalysisResultsService } from "../results.service";
 import { SbomModule } from "../sbom/sbom.module";
 
 import { VulnerabilitiesFilterService } from "./utils/filter.service";
+import { FindingExceptions } from "./utils/finding-exceptions";
 import { VulnerabilitiesSortService } from "./utils/sort.service";
 import { VulnerabilitiesUtilsService } from "./utils/utils.service";
 import { FindingsController } from "./vulnerabilities.controller";
@@ -38,6 +39,7 @@ import { VulnerabilityService } from "./vulnerability.service";
     VulnerabilitiesUtilsService,
     VulnerabilitiesSortService,
     VulnerabilitiesFilterService,
+    FindingExceptions,
     VulnerabilitiesRepository,
     AnalysisResultsRepository,
   ],

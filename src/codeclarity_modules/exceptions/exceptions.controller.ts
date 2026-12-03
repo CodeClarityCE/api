@@ -33,7 +33,7 @@ import {
   ExceptionsQuery,
   ExceptionView,
 } from "./exception.types";
-import { ExceptionEnded } from "./exception-ended.error";
+import { ExceptionAlreadyExists, ExceptionEnded } from "./exceptions.errors";
 import { ExceptionsService } from "./exceptions.service";
 
 @Controller("/org/:org_id/exceptions")
@@ -46,6 +46,7 @@ export class ExceptionsController {
   @ApiErrorDecorator({ statusCode: 401, errors: [NotAuthenticated] })
   @ApiErrorDecorator({ statusCode: 403, errors: [NotAuthorized] })
   @ApiErrorDecorator({ statusCode: 404, errors: [EntityNotFound] })
+  @ApiErrorDecorator({ statusCode: 409, errors: [ExceptionAlreadyExists] })
   @ApiErrorDecorator({ statusCode: 500, errors: [InternalError] })
   @Post()
   async create(

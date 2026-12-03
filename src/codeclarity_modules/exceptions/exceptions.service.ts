@@ -25,9 +25,9 @@ import {
   ExceptionState,
   type ExceptionView,
 } from "./exception.types";
-import { ExceptionEnded } from "./exception-ended.error";
 import { EXCEPTION_COVERS_SQL } from "./exception-match";
 import { expiryProblem, roleNeededFor } from "./exception-rules";
+import { ExceptionAlreadyExists, ExceptionEnded } from "./exceptions.errors";
 import { VulnerabilityException } from "./vulnerability-exception.entity";
 
 const KIND_TEXT: Record<ExceptionKind, string> = {
@@ -103,6 +103,9 @@ function listConditions(
 const userName = (alias: string): string =>
   `CASE WHEN ${alias}.id IS NULL THEN NULL ELSE ${alias}.first_name || ' ' || ${alias}.last_name END`;
 
+// First key of the advisory lock that serializes creations per organization.
+const DUPLICATE_LOCK_CLASS = 455_001;
+
 const iso = (column: string): string =>
   `to_char(${column} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
 
@@ -117,9 +120,11 @@ export class ExceptionsService {
   ) {}
 
   /**
-   * Records a project-scoped exception; roleNeededFor says who may.
-   * @throws {NotAuthorized} if the user is not a member of the organization
+   * Records an exception; roleNeededFor says who may: any member for a
+   * project-scoped not-affected or false-positive one, ADMIN for the rest.
+   * @throws {NotAuthorized} if the user's role does not allow this exception
    * @throws {EntityNotFound} if the project is not one of the organization's
+   * @throws {ExceptionAlreadyExists} if an active exception has the same scope, vulnerability, package and version
    */
   async create(
     orgId: string,
@@ -131,35 +136,70 @@ export class ExceptionsService {
       user.userId,
       roleNeededFor(body.kind, body.project_id),
     );
-    await this.projectsRepository.doesProjectBelongToOrg(
-      body.project_id,
-      orgId,
-    );
-    const project = await this.projectsRepository.getProjectById(
-      body.project_id,
-    );
+    let where = "in every project";
+    if (body.project_id !== null) {
+      await this.projectsRepository.doesProjectBelongToOrg(
+        body.project_id,
+        orgId,
+      );
+      const project = await this.projectsRepository.getProjectById(
+        body.project_id,
+      );
+      where = `in project ${project.name}`;
+    }
 
-    const repository = this.dataSource.getRepository(VulnerabilityException);
-    const exception = repository.create({
-      organization: { id: orgId },
-      project: { id: body.project_id },
-      vulnerability_id: body.vulnerability_id,
-      package: body.package ?? null,
-      ecosystem: body.ecosystem ?? null,
-      version: body.version ?? null,
-      kind: body.kind,
-      justification:
-        body.kind === ExceptionKind.NotAffected
-          ? (body.justification ?? null)
-          : null,
-      statement: body.statement,
-      external_url: body.external_url ?? null,
-      expires_on: body.expires_on ?? null,
-      created_by: { id: user.userId },
-      ended_on: null,
-      end_reason: null,
+    const exception = await this.dataSource.transaction(async (manager) => {
+      // Serializes creations in the organization so two requests cannot both pass the duplicate check.
+      await manager.query(
+        `SELECT pg_advisory_xact_lock(${DUPLICATE_LOCK_CLASS}, hashtext($1))`,
+        [orgId],
+      );
+      const existing: { id: string }[] = await manager.query(
+        `SELECT id FROM vulnerability_exception
+         WHERE "organizationId" = $1
+           AND "projectId" IS NOT DISTINCT FROM $2
+           AND upper(vulnerability_id) = upper($3)
+           AND package IS NOT DISTINCT FROM $4
+           AND ecosystem IS NOT DISTINCT FROM $5
+           AND version IS NOT DISTINCT FROM $6
+           AND ended_on IS NULL
+           AND (expires_on IS NULL OR expires_on > now())
+         ORDER BY created_on
+         LIMIT 1`,
+        [
+          orgId,
+          body.project_id,
+          body.vulnerability_id,
+          body.package ?? null,
+          body.ecosystem ?? null,
+          body.version ?? null,
+        ],
+      );
+      if (existing[0]) throw new ExceptionAlreadyExists(existing[0].id);
+
+      const repository = manager.getRepository(VulnerabilityException);
+      return repository.save(
+        repository.create({
+          organization: { id: orgId },
+          project: body.project_id === null ? null : { id: body.project_id },
+          vulnerability_id: body.vulnerability_id,
+          package: body.package ?? null,
+          ecosystem: body.ecosystem ?? null,
+          version: body.version ?? null,
+          kind: body.kind,
+          justification:
+            body.kind === ExceptionKind.NotAffected
+              ? (body.justification ?? null)
+              : null,
+          statement: body.statement,
+          external_url: body.external_url ?? null,
+          expires_on: body.expires_on ?? null,
+          created_by: { id: user.userId },
+          ended_on: null,
+          end_reason: null,
+        }),
+      );
     });
-    await repository.save(exception);
 
     const justification = exception.justification
       ? ` (${exception.justification})`
@@ -169,7 +209,7 @@ export class ExceptionsService {
       : "";
     await this.organizationLogger.addAuditLog(
       ActionType.ExceptionCreated,
-      `The User recorded ${targetText(body)} as ${KIND_TEXT[body.kind]}${justification} in project ${project.name}${expiry}. Statement: ${body.statement}`,
+      `The User recorded ${targetText(body)} as ${KIND_TEXT[body.kind]}${justification} ${where}${expiry}. Statement: ${body.statement}`,
       orgId,
       user.userId,
     );
