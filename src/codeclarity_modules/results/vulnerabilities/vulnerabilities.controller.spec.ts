@@ -127,6 +127,7 @@ describe("FindingsController", () => {
   const mockVulnerabilityResponse: VulnerabilityDetails = {
     source_verdicts: [],
     source_verdicts_available: false,
+    ecosystem: null,
     vulnerability_info: {
       vulnerability_id: "CVE-2023-1234",
       description: "Detailed vulnerability description",
@@ -641,6 +642,7 @@ describe("FindingsController", () => {
       const vulnerabilityWithMinimalFields: VulnerabilityDetails = {
         source_verdicts: [],
         source_verdicts_available: false,
+        ecosystem: null,
         vulnerability_info: {
           vulnerability_id: "vuln-123",
           description: "Vulnerability with minimal fields",

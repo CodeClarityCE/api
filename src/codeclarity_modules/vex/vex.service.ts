@@ -6,15 +6,13 @@ import { AuthenticatedUser } from "src/base_modules/auth/auth.types";
 import { IntegrationProvider } from "src/base_modules/integrations/integrations.entity";
 import { MemberRole } from "src/base_modules/organizations/memberships/orgMembership.types";
 import { MembershipsRepository } from "src/base_modules/shared/repositories";
-import { exceptionMatchesSql } from "src/codeclarity_modules/exceptions/exception-match";
+import { newestExceptionSql } from "src/codeclarity_modules/exceptions/exception-match";
 import { RemediationsService } from "src/codeclarity_modules/remediations/remediations.service";
-import { SBOMService } from "src/codeclarity_modules/results/sbom/sbom.service";
 import { currentAnalysesSql } from "src/codeclarity_modules/vulnerability_instances/current-analysis";
 import { ListHiddenReason } from "src/codeclarity_modules/vulnerability_instances/organization-vulnerabilities.types";
 import { shownSql } from "src/codeclarity_modules/vulnerability_instances/organization-vulnerability-filters";
 import { EntityNotFound } from "src/types/error.types";
 
-import type { CycloneDxDependency } from "./cyclonedx";
 import { VexAnalysisNotAvailable } from "./vex.errors";
 import type { VexSubject } from "./vex.types";
 import { type VexInstanceRow, vexStatements } from "./vex-statements";
@@ -35,20 +33,14 @@ interface AnalysisRow {
   stored: boolean;
 }
 
-/** Builds what a project's VEX documents state, in any format (see "VEX documents" in spec #452). */
+/** Builds what a project's VEX documents state, in any format (ADR 0028). */
 @Injectable()
 export class VexService {
   constructor(
     @InjectDataSource("codeclarity") private readonly dataSource: DataSource,
     private readonly membershipsRepository: MembershipsRepository,
     private readonly remediations: RemediationsService,
-    private readonly sbom: SBOMService,
   ) {}
-
-  /** The SBOM dependencies of every workspace of a subject's analysis, as the CLI reads them. */
-  async dependencies(subject: VexSubject): Promise<CycloneDxDependency[]> {
-    return this.sbom.analysisDependencies(subject.analysis_id);
-  }
 
   /**
    * The statements of the project's analysis `analysisId`, or of its current
@@ -84,12 +76,10 @@ export class VexService {
               x.statement AS exception_statement, x.expires_on AS exception_expires_on,
               x.updated_on AS exception_updated_on
        FROM vulnerability_instance i
-       LEFT JOIN LATERAL (
-         SELECT e.kind, e.justification, e.statement, e.expires_on, e.updated_on
-         FROM vulnerability_exception e
-         WHERE ${exceptionMatchesSql("$3::timestamptz")}
-         ORDER BY e.created_on DESC, e.id
-         LIMIT 1) x ON TRUE
+       LEFT JOIN LATERAL (${newestExceptionSql(
+         "e.kind, e.justification, e.statement, e.expires_on, e.updated_on",
+         "$3::timestamptz",
+       )}) x ON TRUE
        WHERE i."organizationId" = $1 AND i."analysisId" = $2
          AND (x.kind IS NOT NULL
               OR (${shownSql({ show: [ListHiddenReason.Excepted] }, "$3::timestamptz")}))`,

@@ -355,6 +355,20 @@ describe("VEX export (e2e)", () => {
     expect(valid).toBe(true);
   });
 
+  it("gives a project with no findings an OpenVEX document with no statements, outside the schema's minItems (ADR 0028)", async () => {
+    const projectId = await seed.project("clean");
+    await seed.analysis({
+      projectId,
+      workspaces: { ".": { topLevel: ["lodash@4.17.21"], findings: [] } },
+    });
+    await seed.store();
+
+    const response = await vex(projectId);
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({ statements: [] });
+  });
+
   it("states every shown and excepted instance of the current analysis as the checked-in CycloneDX document", async () => {
     const { projectId } = await seedShop();
 

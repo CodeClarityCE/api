@@ -78,6 +78,17 @@ interface CurrentInstance {
   top_level_dependencies: TopLevelDependency[];
 }
 
+// What one ticket's sync needs: the ticket, the current instances and which of them are excepted.
+interface TicketSync {
+  ticket: OpenTicket;
+  analysisId: string;
+  instances: CurrentInstance[];
+  // Excepted instance keys, with the newest exception hiding each.
+  excepted: Map<string, string>;
+  resolves: (i: CurrentInstance) => boolean;
+  remediation: Remediation | null;
+}
+
 // The key an instance keeps from one analysis to the next.
 const keyOf = (i: {
   workspace: string;
@@ -158,7 +169,7 @@ export class TicketInstanceSync implements OnModuleInit {
         // The next analysis of the project syncs its tickets again.
         this.logger.error(
           "Could not sync tickets with exceptions",
-          error as Error,
+          error instanceof Error ? error : String(error),
           {
             organizationId,
             projectId: analysis.projectId,
@@ -262,15 +273,14 @@ export class TicketInstanceSync implements OnModuleInit {
         await this.reopen(manager, ticket, analysisId);
         ticket.status = TicketStatus.OPEN;
       }
-      const { active, exceptionIds } = await this.syncTicket(
-        manager,
+      const { active, exceptionIds } = await this.syncTicket(manager, {
         ticket,
         analysisId,
         instances,
         excepted,
         resolves,
         remediation,
-      );
+      });
       if (active === 0 && org?.auto_resolve_tickets) {
         await this.resolve(manager, ticket, analysisId, exceptionIds);
         resolved++;
@@ -286,15 +296,20 @@ export class TicketInstanceSync implements OnModuleInit {
     }
   }
 
-  // Follows the current instances; returns how many are still active and the exceptions hiding the others.
+  /**
+   * Follows the current instances. Returns how many are still active and, when every
+   * instance that left in this sync left because it is excepted, the exceptions hiding the ticket's instances.
+   */
   private async syncTicket(
     manager: EntityManager,
-    ticket: OpenTicket,
-    analysisId: string,
-    instances: CurrentInstance[],
-    excepted: Map<string, string>,
-    resolves: (i: CurrentInstance) => boolean,
-    remediation: Remediation | null,
+    {
+      ticket,
+      analysisId,
+      instances,
+      excepted,
+      resolves,
+      remediation,
+    }: TicketSync,
   ): Promise<{ active: number; exceptionIds: string[] }> {
     const occurrences = manager.getRepository(TicketVulnerabilityOccurrence);
     const existing = await occurrences.find({
@@ -305,6 +320,7 @@ export class TicketInstanceSync implements OnModuleInit {
     const now = new Date();
     const events: TicketEventData[] = [];
     const active: CurrentInstance[] = [];
+    const left: string[] = [];
 
     // One occurrence per key: the active one, else the latest resolved.
     const byKey = new Map<string, TicketVulnerabilityOccurrence>();
@@ -320,6 +336,7 @@ export class TicketInstanceSync implements OnModuleInit {
         active.push(instance);
       } else if (o.is_active) {
         await occurrences.update(o.id, { is_active: false, resolved_on: now });
+        left.push(key);
         const exceptionId = excepted.get(key);
         events.push({
           vulnerability_id: o.vulnerability_id,
@@ -375,13 +392,13 @@ export class TicketInstanceSync implements OnModuleInit {
       now,
     );
     await this.updateTicket(manager, ticket, active, remediation, now);
-    const exceptionIds = [...byKey.keys()]
-      .map((key) => excepted.get(key))
-      .filter((id): id is string => id !== undefined);
-    return {
-      active: active.length,
-      exceptionIds: [...new Set(exceptionIds)].sort(),
-    };
+    // A ticket emptied partly by a fix is resolved like any fixed ticket.
+    const byException = left.length > 0 && left.every((k) => excepted.has(k));
+    const hiding = byException
+      ? [...byKey.keys()].flatMap((k) => excepted.get(k) ?? [])
+      : [];
+    const exceptionIds = [...new Set(hiding)].sort();
+    return { active: active.length, exceptionIds };
   }
 
   // The remediation's current target and command, and the worst active severity; title and assignee stay.

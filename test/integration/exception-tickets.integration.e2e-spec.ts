@@ -316,6 +316,30 @@ describe("Remediation tickets follow exceptions (e2e)", () => {
     expect((await ticket(ticketId)).status).toBe("RESOLVED");
   });
 
+  it("resolves without EXCEPTED, and never reopens, when the last instance left by a fix", async () => {
+    await setAutoResolve(true);
+    const projectId = await seed.project("api");
+    await analyse(projectId, FINDINGS, "3 hours");
+    const ticketId = await createTicket(projectId);
+    const first = await except(QS_CVE, projectId);
+    expect((await ticket(ticketId)).status).toBe("OPEN");
+
+    // The other qs vulnerability is fixed; the excepted one stays.
+    await analyse(
+      projectId,
+      FINDINGS.filter((f) => f.id !== QS_OTHER_CVE),
+      "2 hours",
+    );
+    expect((await ticket(ticketId)).status).toBe("RESOLVED");
+    expect((await events(ticketId)).map((e) => e.event_type)).not.toContain(
+      "EXCEPTED",
+    );
+
+    await revoke(first);
+
+    expect((await ticket(ticketId)).status).toBe("RESOLVED");
+  });
+
   it("does not reopen a ticket resolved because its instances were fixed", async () => {
     await setAutoResolve(true);
     const projectId = await seed.project("api");

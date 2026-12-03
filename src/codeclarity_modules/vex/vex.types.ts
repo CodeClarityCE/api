@@ -5,6 +5,7 @@ import type {
 
 // The frontend copies VexFormat in frontend/src/codeclarity_components/vex/vex.ts.
 // The umbrella type-sync check (scripts/type-sync) fails CI when it lacks a value.
+// The CLI's backend/cmd/vex.go copies the values in vexFormats, outside that check.
 
 /** The VEX document formats the API writes. */
 export enum VexFormat {

@@ -26,41 +26,25 @@ import {
   ExceptionState,
   type ExceptionView,
 } from "./exception.types";
-import { EXCEPTION_COVERS_SQL } from "./exception-match";
-import { expiryProblem, roleNeededFor } from "./exception-rules";
+import { expiryProblem } from "./exception-expiry";
+import {
+  EXCEPTION_COVERS_SQL,
+  exceptionLiveSql,
+  isoSql,
+  userNameSql,
+} from "./exception-match";
+import { roleNeededFor } from "./exception-rules";
+import {
+  dayText,
+  exceptionAuditText,
+  kindText,
+  targetText,
+} from "./exception-wording";
 import { ExceptionAlreadyExists, ExceptionEnded } from "./exceptions.errors";
 import { VulnerabilityException } from "./vulnerability-exception.entity";
 
-const KIND_TEXT: Record<ExceptionKind, string> = {
-  [ExceptionKind.NotAffected]: "not affected",
-  [ExceptionKind.FalsePositive]: "a false positive",
-  [ExceptionKind.AcceptedRisk]: "an accepted risk",
-};
-
-// What an exception covers, as the audit log words it.
-function targetText(
-  body: Pick<CreateExceptionBody, "vulnerability_id" | "package" | "version">,
-): string {
-  if (!body.package) return body.vulnerability_id;
-  const pkg = body.version ? `${body.package} ${body.version}` : body.package;
-  return `${body.vulnerability_id} in ${pkg}`;
-}
-
-/** What an existing exception records, and where, as the audit log words it. */
-export function describe(
-  exception: Pick<
-    VulnerabilityException,
-    "vulnerability_id" | "package" | "version" | "kind"
-  > & { project?: { name: string } | null },
-): string {
-  const where = exception.project
-    ? `in project ${exception.project.name}`
-    : "in every project";
-  return `${targetText(exception)} as ${KIND_TEXT[exception.kind]} ${where}`;
-}
-
-// Condition on an unaliased vulnerability_exception row still applying now.
-const ACTIVE_SQL = `ended_on IS NULL AND (expires_on IS NULL OR expires_on > now())`;
+// Condition on exception `e` still applying now.
+const ACTIVE_SQL = exceptionLiveSql("now()");
 
 // Exception `e` has passed its expiry, whether or not the sweep has ended it yet.
 const EXPIRED_SQL = `(e.ended_on IS NULL AND e.expires_on <= now())`;
@@ -106,14 +90,8 @@ function listConditions(
   return conditions.join(" AND ");
 }
 
-const userName = (alias: string): string =>
-  `CASE WHEN ${alias}.id IS NULL THEN NULL ELSE ${alias}.first_name || ' ' || ${alias}.last_name END`;
-
 // First key of the advisory lock that serializes creations per organization.
 const DUPLICATE_LOCK_CLASS = 455_001;
-
-const iso = (column: string): string =>
-  `to_char(${column} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
 
 /** Records and reads the organization's vulnerability exceptions (ADR 0028). */
 @Injectable()
@@ -162,16 +140,15 @@ export class ExceptionsService {
         [orgId],
       );
       const existing: { id: string }[] = await manager.query(
-        `SELECT id FROM vulnerability_exception
-         WHERE "organizationId" = $1
-           AND "projectId" IS NOT DISTINCT FROM $2
-           AND upper(vulnerability_id) = upper($3)
-           AND package IS NOT DISTINCT FROM $4
-           AND ecosystem IS NOT DISTINCT FROM $5
-           AND version IS NOT DISTINCT FROM $6
-           AND ended_on IS NULL
-           AND (expires_on IS NULL OR expires_on > now())
-         ORDER BY created_on
+        `SELECT e.id FROM vulnerability_exception e
+         WHERE e."organizationId" = $1
+           AND e."projectId" IS NOT DISTINCT FROM $2
+           AND upper(e.vulnerability_id) = upper($3)
+           AND e.package IS NOT DISTINCT FROM $4
+           AND e.ecosystem IS NOT DISTINCT FROM $5
+           AND e.version IS NOT DISTINCT FROM $6
+           AND ${ACTIVE_SQL}
+         ORDER BY e.created_on
          LIMIT 1`,
         [
           orgId,
@@ -212,11 +189,11 @@ export class ExceptionsService {
       ? ` (${exception.justification})`
       : "";
     const expiry = exception.expires_on
-      ? `, until ${exception.expires_on.toISOString().slice(0, 10)}`
+      ? `, until ${dayText(exception.expires_on)}`
       : "";
     await this.organizationLogger.addAuditLog(
       ActionType.ExceptionCreated,
-      `The User recorded ${targetText(body)} as ${KIND_TEXT[body.kind]}${justification} ${where}${expiry}. Statement: ${body.statement}`,
+      `The User recorded ${targetText(body)} as ${kindText(body.kind)}${justification} ${where}${expiry}. Statement: ${body.statement}`,
       orgId,
       user.userId,
     );
@@ -237,15 +214,15 @@ export class ExceptionsService {
   ): Promise<void> {
     const exception = await this.authorizedException(orgId, exceptionId, user);
     const [, ended] = await this.dataSource.query<[unknown, number]>(
-      `UPDATE vulnerability_exception
+      `UPDATE vulnerability_exception e
          SET ended_on = now(), end_reason = '${ExceptionEndReason.Revoked}', "endedById" = $2, updated_on = now()
-       WHERE id = $1 AND ${ACTIVE_SQL}`,
+       WHERE e.id = $1 AND ${ACTIVE_SQL}`,
       [exceptionId, user.userId],
     );
     if (ended === 0) throw new ExceptionEnded();
     await this.organizationLogger.addAuditLog(
       ActionType.ExceptionRevoked,
-      `The User revoked the exception recording ${describe(exception)}.`,
+      `The User revoked the exception recording ${exceptionAuditText(exception)}.`,
       orgId,
       user.userId,
     );
@@ -270,7 +247,10 @@ export class ExceptionsService {
   ): Promise<void> {
     const exception = await this.authorizedException(orgId, exceptionId, user);
     if (body.expires_on !== undefined) {
-      const problem = expiryProblem(exception.kind, body.expires_on);
+      const problem = expiryProblem(
+        exception.kind === ExceptionKind.AcceptedRisk,
+        body.expires_on,
+      );
       if (problem) {
         throw new ValidationFailed([
           {
@@ -301,21 +281,19 @@ export class ExceptionsService {
     if (body.expires_on !== undefined) {
       set("expires_on", body.expires_on);
       described.push(
-        body.expires_on
-          ? `expiry ${body.expires_on.toISOString().slice(0, 10)}`
-          : "no expiry",
+        body.expires_on ? `expiry ${dayText(body.expires_on)}` : "no expiry",
       );
     }
     if (changes.length === 0) return;
     const [, edited] = await this.dataSource.query<[unknown, number]>(
-      `UPDATE vulnerability_exception SET ${changes.join(", ")}, updated_on = now()
-       WHERE id = $1 AND ${ACTIVE_SQL}`,
+      `UPDATE vulnerability_exception e SET ${changes.join(", ")}, updated_on = now()
+       WHERE e.id = $1 AND ${ACTIVE_SQL}`,
       params,
     );
     if (edited === 0) throw new ExceptionEnded();
     await this.organizationLogger.addAuditLog(
       ActionType.ExceptionEdited,
-      `The User edited the exception recording ${describe(exception)}: ${described.join(", ")}.`,
+      `The User edited the exception recording ${exceptionAuditText(exception)}: ${described.join(", ")}.`,
       orgId,
       user.userId,
     );
@@ -383,12 +361,12 @@ export class ExceptionsService {
          SELECT e.id, e."projectId" AS project_id, p.name AS project_name,
            e.vulnerability_id, e.package, e.ecosystem, e.version, e.kind,
            e.justification, e.statement, e.external_url,
-           ${iso("e.expires_on")} AS expires_on,
-           ${userName("u")} AS created_by_name,
-           ${iso("e.created_on")} AS created_on, ${iso("e.updated_on")} AS updated_on,
-           ${iso(ENDED_ON_SQL)} AS ended_on,
+           ${isoSql("e.expires_on")} AS expires_on,
+           ${userNameSql("u")} AS created_by_name,
+           ${isoSql("e.created_on")} AS created_on, ${isoSql("e.updated_on")} AS updated_on,
+           ${isoSql(ENDED_ON_SQL)} AS ended_on,
            COALESCE(e.end_reason, CASE WHEN ${EXPIRED_SQL} THEN '${ExceptionEndReason.Expired}' END) AS end_reason,
-           ${userName("ender")} AS ended_by_name,
+           ${userNameSql("ender")} AS ended_by_name,
            (SELECT COUNT(*)::int FROM vulnerability_instance i
               JOIN current_analysis c ON c.id = i."analysisId"
               WHERE ${EXCEPTION_COVERS_SQL}) AS matched_instance_count,
