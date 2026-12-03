@@ -6,6 +6,7 @@ import { defaultOptions } from "src/datasources/base-options";
 
 import { DashboardModule } from "./dashboard/dashboard.module";
 import { DatasetsModule } from "./datasets/datasets.module";
+import { ExceptionsModule } from "./exceptions/exceptions.module";
 import { ExperimentsModule } from "./experiments/experiments.module";
 import { KnowledgeModule } from "./knowledge/knowledge.module";
 import { PolicyModule } from "./policies/policy.module";
@@ -25,6 +26,7 @@ import { VulnerabilityInstancesModule } from "./vulnerability_instances/vulnerab
     ExperimentsModule,
     VulnerabilityInstancesModule,
     UpdatesModule,
+    ExceptionsModule,
     TypeOrmModule.forRootAsync({
       imports: [ConfigModule],
       name: "knowledge",

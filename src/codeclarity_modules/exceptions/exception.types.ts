@@ -1,0 +1,248 @@
+import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
+import { Transform, Type } from "class-transformer";
+import {
+  IsDate,
+  IsEnum,
+  IsIn,
+  IsInt,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  IsUrl,
+  IsUUID,
+  Max,
+  MaxLength,
+  Min,
+  MinDate,
+  Validate,
+  ValidateIf,
+  type ValidationArguments,
+  ValidatorConstraint,
+  type ValidatorConstraintInterface,
+} from "class-validator";
+
+import { Trim } from "src/codeclarity_modules/updates/trim";
+
+// The frontend copies these enums in frontend/src/codeclarity_components/exceptions/exception.entity.ts.
+// The umbrella type-sync check (scripts/type-sync) fails CI when a copy lacks a value.
+
+/** Why a vulnerability needs no remediation (see "Exception" in GLOSSARY.md). */
+export enum ExceptionKind {
+  NotAffected = "not_affected",
+  FalsePositive = "false_positive",
+  AcceptedRisk = "accepted_risk",
+}
+
+/** The five VEX justifications of a not-affected exception. */
+export enum ExceptionJustification {
+  ComponentNotPresent = "component_not_present",
+  VulnerableCodeNotPresent = "vulnerable_code_not_present",
+  VulnerableCodeNotInExecutePath = "vulnerable_code_not_in_execute_path",
+  VulnerableCodeCannotBeControlledByAdversary = "vulnerable_code_cannot_be_controlled_by_adversary",
+  InlineMitigationsAlreadyExist = "inline_mitigations_already_exist",
+}
+
+/** Why an exception stopped applying. */
+export enum ExceptionEndReason {
+  Revoked = "revoked",
+  Expired = "expired",
+}
+
+// Kinds a project-scoped exception can be created with for now.
+const CREATABLE_KINDS = [
+  ExceptionKind.NotAffected,
+  ExceptionKind.FalsePositive,
+];
+
+const STATEMENT_MAX = 2000;
+
+@ValidatorConstraint({ name: "versionNeedsPackage" })
+class VersionNeedsPackage implements ValidatorConstraintInterface {
+  validate(_value: unknown, args: ValidationArguments): boolean {
+    return !!(args.object as CreateExceptionBody).package;
+  }
+
+  defaultMessage(): string {
+    return "version is only allowed with a package";
+  }
+}
+
+@ValidatorConstraint({ name: "justificationOnlyWhenNotAffected" })
+class JustificationOnlyWhenNotAffected implements ValidatorConstraintInterface {
+  validate(_value: unknown, args: ValidationArguments): boolean {
+    return (
+      (args.object as CreateExceptionBody).kind === ExceptionKind.NotAffected
+    );
+  }
+
+  defaultMessage(): string {
+    return "justification is only allowed for not_affected";
+  }
+}
+
+const toInt = ({ value }: { value: string }): number => parseInt(value, 10);
+
+/** An exception to record in one project. */
+export class CreateExceptionBody {
+  /** The project it applies to */
+  @ApiProperty()
+  @IsUUID()
+  project_id!: string;
+
+  /** Any id of the vulnerability; its aliases match too */
+  @ApiProperty()
+  @Trim()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(200)
+  vulnerability_id!: string;
+
+  /** Only instances of this package; every package when absent */
+  @ApiPropertyOptional({ nullable: true, type: String })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(200)
+  package?: string | null;
+
+  /** Only instances of this ecosystem; absent or null matches instances with none too */
+  @ApiPropertyOptional({ nullable: true, type: String })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(50)
+  ecosystem?: string | null;
+
+  /** Only this installed version of the package */
+  @ApiPropertyOptional({ nullable: true, type: String })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(100)
+  @Validate(VersionNeedsPackage)
+  version?: string | null;
+
+  @ApiProperty({ enum: CREATABLE_KINDS })
+  @IsIn(CREATABLE_KINDS)
+  kind!: ExceptionKind;
+
+  /** Required for not affected, refused for the other kinds */
+  @ApiPropertyOptional({ enum: ExceptionJustification, nullable: true })
+  @ValidateIf(
+    (body: CreateExceptionBody) =>
+      body.kind === ExceptionKind.NotAffected ||
+      (body.justification !== undefined && body.justification !== null),
+  )
+  @IsEnum(ExceptionJustification)
+  @Validate(JustificationOnlyWhenNotAffected)
+  justification?: ExceptionJustification | null;
+
+  /** Why the vulnerability needs no remediation */
+  @ApiProperty()
+  @Trim()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(STATEMENT_MAX)
+  statement!: string;
+
+  /** Where the decision is followed, such as an issue */
+  @ApiPropertyOptional({ nullable: true, type: String })
+  @IsOptional()
+  @IsUrl({ protocols: ["http", "https"], require_protocol: true })
+  @MaxLength(2000)
+  external_url?: string | null;
+
+  /** When it stops applying; never when absent */
+  @ApiPropertyOptional({ nullable: true, type: Date })
+  @IsOptional()
+  @Type(() => Date)
+  @IsDate()
+  @MinDate(() => new Date(), { message: "expires_on must be in the future" })
+  expires_on?: Date | null;
+}
+
+export class ExceptionsQuery {
+  @IsOptional()
+  @Transform(toInt, { toClassOnly: true })
+  @IsInt()
+  @Min(0)
+  page = 0;
+
+  @IsOptional()
+  @Transform(toInt, { toClassOnly: true })
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  entries_per_page = 20;
+}
+
+/** One exception of the organization. */
+export class ExceptionView {
+  @ApiProperty()
+  id!: string;
+
+  /** Null applies it to every project of the organization */
+  @ApiProperty({ nullable: true, type: String })
+  project_id!: string | null;
+
+  @ApiProperty({ nullable: true, type: String })
+  project_name!: string | null;
+
+  @ApiProperty()
+  vulnerability_id!: string;
+
+  @ApiProperty({ nullable: true, type: String })
+  package!: string | null;
+
+  @ApiProperty({ nullable: true, type: String })
+  ecosystem!: string | null;
+
+  @ApiProperty({ nullable: true, type: String })
+  version!: string | null;
+
+  @ApiProperty({ enum: ExceptionKind })
+  kind!: ExceptionKind;
+
+  @ApiProperty({ enum: ExceptionJustification, nullable: true })
+  justification!: ExceptionJustification | null;
+
+  @ApiProperty()
+  statement!: string;
+
+  @ApiProperty({ nullable: true, type: String })
+  external_url!: string | null;
+
+  /** ISO timestamp; null when it never expires */
+  @ApiProperty({ nullable: true, type: String })
+  expires_on!: string | null;
+
+  /** Null once the author's account is deleted */
+  @ApiProperty({ nullable: true, type: String })
+  created_by_name!: string | null;
+
+  @ApiProperty()
+  created_on!: string;
+
+  @ApiProperty()
+  updated_on!: string;
+
+  @ApiProperty({ nullable: true, type: String })
+  ended_on!: string | null;
+
+  @ApiProperty({ enum: ExceptionEndReason, nullable: true })
+  end_reason!: ExceptionEndReason | null;
+}
+
+/** The exception that excepts an instance, as vulnerability lists attach it. */
+export interface InstanceException {
+  id: string;
+  kind: ExceptionKind;
+  justification: ExceptionJustification | null;
+  statement: string;
+  external_url: string | null;
+  /** ISO timestamp; null when it never expires */
+  expires_on: string | null;
+  /** Null once the author's account is deleted */
+  created_by_name: string | null;
+  created_on: string;
+}
