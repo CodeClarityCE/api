@@ -364,6 +364,8 @@ export interface VulnerabilityDetails extends VulnerabilityDetailsReport {
   source_verdicts: SourceVerdict[];
   /** False for analyses made before source verdicts were recorded; re-running explains them. */
   source_verdicts_available: boolean;
+  /** The finding's OSV ecosystem, like "npm"; null when it has none. */
+  ecosystem: string | null;
 }
 
 /** Analysis statistics for vulnerabilities */

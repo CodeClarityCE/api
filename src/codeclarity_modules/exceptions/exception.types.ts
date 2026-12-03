@@ -12,7 +12,6 @@ import {
   Max,
   MaxLength,
   Min,
-  MinDate,
   Validate,
   ValidateIf,
   type ValidationArguments,
@@ -21,6 +20,8 @@ import {
 } from "class-validator";
 
 import { Trim } from "src/codeclarity_modules/updates/trim";
+
+import { ACCEPTED_RISK_MAX_DAYS, expiryProblem } from "./exception-expiry";
 
 // The frontend copies these enums in frontend/src/codeclarity_components/exceptions/exception.entity.ts.
 // The umbrella type-sync check (scripts/type-sync) fails CI when a copy lacks a value.
@@ -56,10 +57,6 @@ export enum ExceptionState {
 
 const STATEMENT_MAX = 2000;
 
-/** How far ahead an accepted risk may expire. */
-export const ACCEPTED_RISK_MAX_DAYS = 365;
-const DAY_MS = 24 * 60 * 60 * 1000;
-
 @ValidatorConstraint({ name: "versionNeedsPackage" })
 class VersionNeedsPackage implements ValidatorConstraintInterface {
   validate(_value: unknown, args: ValidationArguments): boolean {
@@ -84,21 +81,23 @@ class JustificationOnlyWhenNotAffected implements ValidatorConstraintInterface {
   }
 }
 
-@ValidatorConstraint({ name: "acceptedRiskExpiry" })
-class AcceptedRiskExpiry implements ValidatorConstraintInterface {
-  validate(value: unknown, args: ValidationArguments): boolean {
-    if (
-      (args.object as CreateExceptionBody).kind !== ExceptionKind.AcceptedRisk
-    )
-      return true;
-    return (
-      value instanceof Date &&
-      value.getTime() <= Date.now() + ACCEPTED_RISK_MAX_DAYS * DAY_MS
+// The expiry rule edits follow too: expiryProblem.
+@ValidatorConstraint({ name: "expiryAllowed" })
+class ExpiryAllowed implements ValidatorConstraintInterface {
+  private problem(args: ValidationArguments): string | null {
+    const value = args.value as unknown;
+    return expiryProblem(
+      (args.object as CreateExceptionBody).kind === ExceptionKind.AcceptedRisk,
+      value instanceof Date ? value : null,
     );
   }
 
-  defaultMessage(): string {
-    return `an accepted risk needs an expiry at most ${ACCEPTED_RISK_MAX_DAYS} days ahead`;
+  validate(_value: unknown, args: ValidationArguments): boolean {
+    return this.problem(args) === null;
+  }
+
+  defaultMessage(args: ValidationArguments): string {
+    return this.problem(args) ?? "";
   }
 }
 
@@ -194,8 +193,7 @@ export class CreateExceptionBody {
   )
   @Type(() => Date)
   @IsDate()
-  @MinDate(() => new Date(), { message: "expires_on must be in the future" })
-  @Validate(AcceptedRiskExpiry)
+  @Validate(ExpiryAllowed)
   expires_on?: Date | null;
 }
 

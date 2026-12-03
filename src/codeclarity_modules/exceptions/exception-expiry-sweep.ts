@@ -13,7 +13,7 @@ import { CodeClarityLogger } from "src/services/logger.service";
 import { TicketInstanceSync } from "../tickets/automation/ticket-instance-sync.service";
 
 import { ExceptionEndReason, type ExceptionKind } from "./exception.types";
-import { describe } from "./exceptions.service";
+import { dayText, exceptionAuditText } from "./exception-wording";
 
 // How often expired exceptions are ended
 const SWEEP_INTERVAL_MS = 15 * 60 * 1000;
@@ -64,8 +64,12 @@ export class ExceptionExpirySweep
   async sweep(): Promise<number> {
     try {
       const ended = await this.endExpired();
-      if (ended.length > 0) {
-        this.logger.log("Ended expired exceptions", { count: ended.length });
+      const counts = new Map<string, number>();
+      for (const { organization_id } of ended) {
+        counts.set(organization_id, (counts.get(organization_id) ?? 0) + 1);
+      }
+      for (const [organizationId, count] of counts) {
+        this.logger.log("Ended expired exceptions", { organizationId, count });
       }
       await this.syncTickets(ended);
       return ended.length;
@@ -106,7 +110,7 @@ export class ExceptionExpirySweep
             : { name: exception.project_name };
         await this.organizationLogger.addSystemAuditLog(
           ActionType.ExceptionExpired,
-          `CodeClarity ended the exception recording ${describe({ ...exception, project })}: it expired on ${exception.expires_on.toISOString().slice(0, 10)}.`,
+          `CodeClarity ended the exception recording ${exceptionAuditText({ ...exception, project })}: it expired on ${dayText(exception.expires_on)}.`,
           exception.organization_id,
           manager,
         );

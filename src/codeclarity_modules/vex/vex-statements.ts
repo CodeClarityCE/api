@@ -2,6 +2,7 @@ import type {
   ExceptionJustification,
   ExceptionKind,
 } from "src/codeclarity_modules/exceptions/exception.types";
+import { dayText } from "src/codeclarity_modules/exceptions/exception-wording";
 import { ecosystemOf } from "src/codeclarity_modules/knowledge/osv/affected-package";
 import type { ProjectRemediations } from "src/codeclarity_modules/remediations/remediation.types";
 import {
@@ -126,6 +127,6 @@ export function acceptedRiskAction(
   exception: NonNullable<VexStatement["exception"]>,
 ): string {
   return exception.expires_on
-    ? `Risk accepted until ${exception.expires_on.toISOString().slice(0, 10)}: ${exception.statement}`
+    ? `Risk accepted until ${dayText(exception.expires_on)}: ${exception.statement}`
     : `Risk accepted: ${exception.statement}`;
 }

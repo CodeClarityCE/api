@@ -12,6 +12,7 @@ import type { FastifyReply } from "fastify";
 
 import { AuthenticatedUser } from "src/base_modules/auth/auth.types";
 import { OrganizationTokenScope } from "src/base_modules/organizations/tokens/organization-token.types";
+import { SBOMService } from "src/codeclarity_modules/results/sbom/sbom.service";
 import { ApiErrorDecorator } from "src/decorators/ApiException";
 import { AllowOrganizationToken } from "src/decorators/OrganizationTokenDecorator";
 import { AuthUser } from "src/decorators/UserDecorator";
@@ -25,16 +26,47 @@ import { toCycloneDx } from "./cyclonedx";
 import { toOpenVex } from "./openvex";
 import { VexAnalysisNotAvailable } from "./vex.errors";
 import { VexService } from "./vex.service";
-import { VexFormat } from "./vex.types";
+import { VexFormat, type VexSubject } from "./vex.types";
 import { VexClock } from "./vex-clock";
 
 const CYCLONEDX_TYPE = "application/vnd.cyclonedx+json; version=1.6";
+
+// The download's file name keeps only these characters; the frontend's useVexDownload.ts copies the rule.
+const UNSAFE_FILE_NAME = /[^A-Za-z0-9._-]/g;
+
+// How each format is built and served.
+const FORMATS: Record<
+  VexFormat,
+  {
+    contentType: string;
+    build: (
+      subject: VexSubject,
+      sbom: SBOMService,
+      at: Date,
+    ) => Promise<object> | object;
+  }
+> = {
+  [VexFormat.OpenVex]: {
+    contentType: "application/json",
+    build: (subject, _sbom, at) => toOpenVex(subject, at),
+  },
+  [VexFormat.CycloneDx]: {
+    contentType: CYCLONEDX_TYPE,
+    build: async (subject, sbom, at) =>
+      toCycloneDx(
+        subject,
+        await sbom.analysisDependencies(subject.analysis_id),
+        at,
+      ),
+  },
+};
 
 @ApiTags("VEX")
 @Controller("/org/:org_id/projects/:project_id/vex")
 export class VexController {
   constructor(
     private readonly service: VexService,
+    private readonly sbom: SBOMService,
     private readonly clock: VexClock,
   ) {}
 
@@ -70,21 +102,16 @@ export class VexController {
       user,
       at,
     );
-    const document =
-      format === VexFormat.CycloneDx
-        ? toCycloneDx(subject, await this.service.dependencies(subject), at)
-        : toOpenVex(subject, at);
-    const name = subject.project_name.replace(/[^A-Za-z0-9._-]/g, "_");
+    const { build, contentType } = FORMATS[format];
+    const document = await build(subject, this.sbom, at);
+    const name = subject.project_name.replace(UNSAFE_FILE_NAME, "_");
     await reply
       .header(
         "content-disposition",
         `attachment; filename="${name}.${format}.json"`,
       )
       // A literal content type so the body is never served as HTML.
-      .header(
-        "content-type",
-        `${format === VexFormat.CycloneDx ? CYCLONEDX_TYPE : "application/json"}; charset=utf-8`,
-      )
+      .header("content-type", `${contentType}; charset=utf-8`)
       .send(JSON.stringify(document));
   }
 }
