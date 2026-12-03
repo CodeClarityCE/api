@@ -2,7 +2,7 @@
  * Condition on exception `e` matching vulnerability instance `i` and being
  * active at `at`, an SQL timestamp expression such as `now()` (ADR 0028).
  */
-function exceptionMatchesSql(at: string): string {
+export function exceptionMatchesSql(at: string): string {
   return `e."organizationId" = i."organizationId"
     AND (e."projectId" IS NULL OR e."projectId" = i."projectId")
     AND upper(e.vulnerability_id) IN (

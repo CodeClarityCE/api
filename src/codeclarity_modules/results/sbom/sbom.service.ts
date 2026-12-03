@@ -35,6 +35,7 @@ import { AnalysisResultsService } from "../results.service";
 
 import { GraphDependency, GraphTraversalUtils } from "./sbom_graph.types";
 import { filter } from "./utils/filter";
+import { packageUrl } from "./utils/package-url";
 import { sort } from "./utils/sort";
 
 // A repeated query key arrives as an array; answer 400 instead of coercing it.
@@ -92,27 +93,6 @@ function getLanguageFromEcosystem(ecosystem: string | undefined): string {
   if (ecosystem === "packagist") return "php";
   if (ecosystem === "pypi") return "python";
   return "javascript";
-}
-
-const PURL_TYPES: Record<string, string> = {
-  npm: "npm",
-  packagist: "composer",
-  pypi: "pypi",
-  cargo: "cargo",
-};
-
-/** The package URL of a dependency, e.g. pkg:npm/%40vue/shared@3.5.0 */
-function packageUrl(
-  name: string,
-  version: string,
-  ecosystem: string | undefined,
-): string {
-  const type = PURL_TYPES[ecosystem ?? "npm"] ?? "generic";
-  const path = (type === "pypi" ? name.toLowerCase().replace(/_/g, "-") : name)
-    .split("/")
-    .map(encodeURIComponent)
-    .join("/");
-  return `pkg:${type}/${path}@${encodeURIComponent(version)}`;
 }
 
 @Injectable()
