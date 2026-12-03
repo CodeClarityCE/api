@@ -48,6 +48,13 @@ export enum ExceptionEndReason {
   Expired = "expired",
 }
 
+/** Which exceptions the list shows: those still applying, those revoked or expired, or both. */
+export enum ExceptionState {
+  Active = "active",
+  Ended = "ended",
+  All = "all",
+}
+
 // Kinds a project-scoped exception can be created with for now.
 const CREATABLE_KINDS = [
   ExceptionKind.NotAffected,
@@ -55,6 +62,9 @@ const CREATABLE_KINDS = [
 ];
 
 const STATEMENT_MAX = 2000;
+
+/** How far ahead an accepted risk may expire. */
+export const ACCEPTED_RISK_MAX_DAYS = 365;
 
 @ValidatorConstraint({ name: "versionNeedsPackage" })
 class VersionNeedsPackage implements ValidatorConstraintInterface {
@@ -81,6 +91,15 @@ class JustificationOnlyWhenNotAffected implements ValidatorConstraintInterface {
 }
 
 const toInt = ({ value }: { value: string }): number => parseInt(value, 10);
+
+// A repeated or comma separated query parameter as a list of values; unset stays unset.
+const toList = ({ value }: { value: unknown }): string[] | undefined =>
+  value === undefined || value === null
+    ? undefined
+    : (Array.isArray(value) ? value : [value])
+        .flatMap((item) => String(item).split(","))
+        .map((item) => item.trim())
+        .filter((item) => item !== "");
 
 /** An exception to record in one project. */
 export class CreateExceptionBody {
@@ -161,6 +180,31 @@ export class CreateExceptionBody {
   expires_on?: Date | null;
 }
 
+/** What an edit may change; kind, scope and vulnerability are fixed. Absent fields stay as they are. */
+export class EditExceptionBody {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Trim()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(STATEMENT_MAX)
+  statement?: string;
+
+  /** Null removes the link */
+  @ApiPropertyOptional({ nullable: true, type: String })
+  @IsOptional()
+  @IsUrl({ protocols: ["http", "https"], require_protocol: true })
+  @MaxLength(2000)
+  external_url?: string | null;
+
+  /** Null removes the expiry, which an accepted risk refuses */
+  @ApiPropertyOptional({ nullable: true, type: Date })
+  @IsOptional()
+  @Type(() => Date)
+  @IsDate()
+  expires_on?: Date | null;
+}
+
 export class ExceptionsQuery {
   @IsOptional()
   @Transform(toInt, { toClassOnly: true })
@@ -174,6 +218,44 @@ export class ExceptionsQuery {
   @Min(1)
   @Max(100)
   entries_per_page = 20;
+
+  @IsOptional()
+  @IsEnum(ExceptionState)
+  state: ExceptionState = ExceptionState.Active;
+
+  /** Exception kinds */
+  @IsOptional()
+  @Transform(toList, { toClassOnly: true })
+  @IsEnum(ExceptionKind, { each: true })
+  kind?: ExceptionKind[];
+
+  /** Project ids; exceptions of every project apply to each of them too */
+  @IsOptional()
+  @Transform(toList, { toClassOnly: true })
+  @IsUUID("all", { each: true })
+  project?: string[];
+
+  /** Only exceptions that expire within this many days */
+  @IsOptional()
+  @Transform(toInt, { toClassOnly: true })
+  @IsInt()
+  @Min(1)
+  @Max(ACCEPTED_RISK_MAX_DAYS)
+  expiring_within_days?: number;
+
+  /** Part of the vulnerability id, in any case */
+  @IsOptional()
+  @Trim()
+  @IsString()
+  @MaxLength(200)
+  vulnerability_id?: string;
+
+  /** Part of the package name, in any case */
+  @IsOptional()
+  @Trim()
+  @IsString()
+  @MaxLength(200)
+  package?: string;
 }
 
 /** One exception of the organization. */
@@ -231,6 +313,14 @@ export class ExceptionView {
 
   @ApiProperty({ enum: ExceptionEndReason, nullable: true })
   end_reason!: ExceptionEndReason | null;
+
+  /** Instances of current analyses it covers, counted even once it has ended */
+  @ApiProperty()
+  matched_instance_count!: number;
+
+  /** Who revoked it; null while active, once expired, or once that account is deleted */
+  @ApiProperty({ nullable: true, type: String })
+  ended_by_name!: string | null;
 }
 
 /** The exception that excepts an instance, as vulnerability lists attach it. */
