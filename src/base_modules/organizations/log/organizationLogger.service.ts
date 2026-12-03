@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import type { EntityManager } from "typeorm";
 
 import { AuthenticatedUser } from "src/base_modules/auth/auth.types";
 import {
@@ -105,6 +106,26 @@ export class OrganizationLoggerService {
     log.action_class = getTypeClassOfAction(action);
     log.action_severity = getSeverityOfAction(action);
     return (await this.logsRepository.saveLog(log)).id;
+  }
+
+  /**
+   * Adds an audit log entry CodeClarity wrote on its own, with no user or token as actor,
+   * in the transaction of the given manager.
+   */
+  async addSystemAuditLog(
+    action: ActionType,
+    description: string,
+    organizationId: string,
+    manager: EntityManager,
+  ): Promise<string> {
+    const log = new Log();
+    log.action = action;
+    log.description = description;
+    log.created_on = new Date();
+    log.organization_id = organizationId;
+    log.action_class = getTypeClassOfAction(action);
+    log.action_severity = getSeverityOfAction(action);
+    return (await manager.getRepository(Log).save(log)).id;
   }
 
   /**

@@ -61,6 +61,7 @@ export enum ActionType {
   ExceptionCreated = "ExceptionCreated",
   ExceptionEdited = "ExceptionEdited",
   ExceptionRevoked = "ExceptionRevoked",
+  ExceptionExpired = "ExceptionExpired",
 }
 
 /********************************************/
@@ -145,6 +146,7 @@ const actionTypeSeverityMapping = new Map<ActionType, ActionSeverity>([
   [ActionType.ExceptionCreated, ActionSeverity.Medium],
   [ActionType.ExceptionEdited, ActionSeverity.Medium],
   [ActionType.ExceptionRevoked, ActionSeverity.Medium],
+  [ActionType.ExceptionExpired, ActionSeverity.Medium],
 ]);
 
 export function getSeverityOfAction(action: ActionType): ActionSeverity {
@@ -191,6 +193,7 @@ const actionTypeClassMapping = new Map<ActionType, ActionClassType>([
   [ActionType.ExceptionCreated, ActionClassType.Organization],
   [ActionType.ExceptionEdited, ActionClassType.Organization],
   [ActionType.ExceptionRevoked, ActionClassType.Organization],
+  [ActionType.ExceptionExpired, ActionClassType.Organization],
 ]);
 
 export function getTypeClassOfAction(action: ActionType): ActionClassType {

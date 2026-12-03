@@ -46,8 +46,13 @@ function targetText(
   return `${body.vulnerability_id} in ${pkg}`;
 }
 
-// What an existing exception records, and where, as the audit log words it.
-function describe(exception: VulnerabilityException): string {
+/** What an existing exception records, and where, as the audit log words it. */
+export function describe(
+  exception: Pick<
+    VulnerabilityException,
+    "vulnerability_id" | "package" | "version" | "kind"
+  > & { project?: { name: string } | null },
+): string {
   const where = exception.project
     ? `in project ${exception.project.name}`
     : "in every project";

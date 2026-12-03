@@ -3,6 +3,7 @@ import { Module } from "@nestjs/common";
 import { OrganizationsModule } from "src/base_modules/organizations/organizations.module";
 import { TicketsModule } from "src/codeclarity_modules/tickets/tickets.module";
 
+import { ExceptionExpirySweep } from "./exception-expiry-sweep";
 import { ExceptionsController } from "./exceptions.controller";
 import { ExceptionsService } from "./exceptions.service";
 
@@ -12,7 +13,7 @@ import { ExceptionsService } from "./exceptions.service";
     OrganizationsModule, // For OrganizationLoggerService
     TicketsModule, // For TicketInstanceSync
   ],
-  providers: [ExceptionsService],
+  providers: [ExceptionsService, ExceptionExpirySweep],
   controllers: [ExceptionsController],
 })
 export class ExceptionsModule {}
