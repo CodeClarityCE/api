@@ -30,6 +30,7 @@ import { SbomUtilsService } from "../sbom/utils/utils";
 
 import { VulnerabilitiesFilterService } from "./utils/filter.service";
 import { findFindingAdvisory } from "./utils/finding-advisory";
+import { FindingExceptions } from "./utils/finding-exceptions";
 import { addAffected, affectedOf } from "./utils/merge-affected";
 import { VulnerabilitiesSortService } from "./utils/sort.service";
 import { computeVulnerabilityStats } from "./utils/stats";
@@ -42,7 +43,10 @@ import {
 /** What the default view hid, sent beside the list and the stats. */
 type HiddenSummary = Partial<
   Pick<FindingsView, "hidden_counts" | "source_verdicts_available">
->;
+> & {
+  /** Instances an exception matches, whether or not they are shown */
+  excepted_instance_count?: number;
+};
 
 /** NVD vulnerability description entry */
 interface NvdDescription {
@@ -78,6 +82,7 @@ function scoredVlai(
 export class VulnerabilitiesService {
   private readonly logger = CodeClarityLogger.forService("Vulnerabilities");
 
+  // eslint-disable-next-line max-params
   constructor(
     private readonly analysisResultsService: AnalysisResultsService,
     private readonly findingsUtilsService: VulnerabilitiesUtilsService,
@@ -91,6 +96,7 @@ export class VulnerabilitiesService {
     private readonly gcveRepository: GCVERepository,
     private readonly vulnerabilityPolicyService: VulnerabilityPolicyService,
     private readonly analysesRepository: AnalysesRepository,
+    private readonly findingExceptions: FindingExceptions,
   ) {}
 
   async getStats(
@@ -118,8 +124,8 @@ export class VulnerabilitiesService {
       throw new UnknownWorkspace();
     }
 
-    const { findings, hidden_counts, source_verdicts_available }: FindingsView =
-      await this.findingsUtilsService.getFindingsView(
+    const { hidden_counts, source_verdicts_available, findings, excepted } =
+      await this.findingsAfterExceptions(
         analysisId,
         workspace,
         ecosystem_filter,
@@ -218,7 +224,12 @@ export class VulnerabilitiesService {
       wStats.mean_confidentiality_impact -
       wBeforeStats.mean_confidentiality_impact;
 
-    return { ...wStats, hidden_counts, source_verdicts_available };
+    return {
+      ...wStats,
+      hidden_counts,
+      source_verdicts_available,
+      excepted_instance_count: excepted,
+    };
   }
 
   async getMaliciousPackageAdvisories(
@@ -295,8 +306,9 @@ export class VulnerabilitiesService {
     // for (const dep of dependenciesArray) {
     //     dependenciesMap[dep.key] = dep;
     // }
-    const { findings, hidden_counts, source_verdicts_available }: FindingsView =
-      await this.findingsUtilsService.getFindingsView(
+    // Excepted entries go before merging, so a card's severity and sources follow the entries it lists.
+    const { hidden_counts, source_verdicts_available, findings, excepted } =
+      await this.findingsAfterExceptions(
         analysisId,
         workspace,
         ecosystem_filter,
@@ -363,6 +375,7 @@ export class VulnerabilitiesService {
         ...finding,
         is_blacklisted: isBlacklisted,
         blacklisted_by_policies: blacklistedByPolicies,
+        excepted: finding.Affected.every((affected) => !!affected.exception),
       };
     });
 
@@ -536,7 +549,34 @@ export class VulnerabilitiesService {
     }
 
     paginated.data = paginatedVulns;
-    return { ...paginated, hidden_counts, source_verdicts_available };
+    return {
+      ...paginated,
+      hidden_counts,
+      source_verdicts_available,
+      excepted_instance_count: excepted,
+    };
+  }
+
+  /** The workspace's findings after the hidden filters and the exceptions active now. */
+  private async findingsAfterExceptions(
+    analysisId: string,
+    workspace: string,
+    ecosystem_filter: string | undefined,
+    hidden: HiddenFilters,
+  ): Promise<FindingsView & { excepted: number }> {
+    const view = await this.findingsUtilsService.getFindingsView(
+      analysisId,
+      workspace,
+      ecosystem_filter,
+      hidden,
+    );
+    const { findings, excepted } = await this.findingExceptions.apply(
+      analysisId,
+      workspace,
+      view.findings,
+      hidden.show_excepted === true,
+    );
+    return { ...view, findings, excepted };
   }
 
   // Package manager of the analysis's SBOMs, or undefined when they cannot be read.
@@ -664,7 +704,8 @@ export class VulnerabilitiesService {
         );
         const previousWorkspace = mergedSbom.workspaces[workspace];
         if (previousWorkspace) {
-          const findings = await this.findingsUtilsService.getFindingsData(
+          // The exceptions active now apply to both scans, so the diffs compare like with like.
+          const { findings } = await this.findingsAfterExceptions(
             previous.id,
             workspace,
             ecosystem_filter,

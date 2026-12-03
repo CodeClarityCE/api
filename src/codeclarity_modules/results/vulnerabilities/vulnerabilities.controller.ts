@@ -21,10 +21,12 @@ import { VulnerabilityService } from "./vulnerability.service";
 function hiddenFilters(
   show_contradicted?: string,
   show_retired?: string,
+  show_excepted?: string,
 ): HiddenFilters {
   return {
     show_contradicted: show_contradicted === "true",
     show_retired: show_retired === "true",
+    show_excepted: show_excepted === "true",
   };
 }
 
@@ -56,6 +58,7 @@ export class FindingsController {
     show_blacklisted?: string,
     @Query("show_contradicted") show_contradicted?: string,
     @Query("show_retired") show_retired?: string,
+    @Query("show_excepted") show_excepted?: string,
   ): Promise<PaginatedResponse> {
     return await this.vulnerabilitiesService.getVulnerabilities(
       org_id,
@@ -71,7 +74,7 @@ export class FindingsController {
       search_key,
       ecosystem_filter,
       show_blacklisted === "true",
-      hiddenFilters(show_contradicted, show_retired),
+      hiddenFilters(show_contradicted, show_retired, show_excepted),
     );
   }
 
@@ -88,6 +91,7 @@ export class FindingsController {
     show_blacklisted?: string,
     @Query("show_contradicted") show_contradicted?: string,
     @Query("show_retired") show_retired?: string,
+    @Query("show_excepted") show_excepted?: string,
   ): Promise<Response> {
     return {
       data: await this.vulnerabilitiesService.getStats(
@@ -98,7 +102,7 @@ export class FindingsController {
         workspace,
         ecosystem_filter,
         show_blacklisted === "true",
-        hiddenFilters(show_contradicted, show_retired),
+        hiddenFilters(show_contradicted, show_retired, show_excepted),
       ),
     };
   }

@@ -1,3 +1,4 @@
+import type { InstanceException } from "../../exceptions/exception.types";
 import type { CVSS2, CVSS3, CVSS4, CVSS31 } from "../../knowledge/cvss.types";
 import type { OwaspTop10Info } from "../../knowledge/owasp/owasp.types";
 import type { ParsedGitUrl, StatusError } from "../sbom/sbom.types";
@@ -185,6 +186,8 @@ export interface Vulnerability {
   Hidden?: HiddenReason;
   /** Sources that withdrew or contradicted one of its source matches. */
   ContradictedBy?: string[];
+  /** The active exception matching the instance; absent when none does. */
+  Exception?: InstanceException;
 }
 
 /** Vulnerability info containing VLAI scores from matching */
@@ -220,6 +223,8 @@ export interface VulnerabilityMerged {
   EPSS: EPSS;
   is_blacklisted?: boolean;
   blacklisted_by_policies?: string[];
+  /** True when an exception matches every affected entry. */
+  excepted?: boolean;
   /** True when any affected entry is vendor-disputed. */
   Disputed?: boolean;
   /** True when any affected entry is uncorroborated (see GLOSSARY.md). */
@@ -254,6 +259,10 @@ export interface AffectedVuln {
   ContradictedBy?: string[];
   /** Matched by one source origin only; false when the analysis has no verdicts. */
   Uncorroborated?: boolean;
+  /** The instance's OSV ecosystem, like "npm"; absent when unknown. */
+  Ecosystem?: string;
+  /** The active exception matching this entry; absent when none does. */
+  exception?: InstanceException;
 }
 
 export enum ConflictFlag {
