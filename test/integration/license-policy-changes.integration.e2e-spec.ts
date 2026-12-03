@@ -133,18 +133,6 @@ describe("License policy update and delete (e2e)", () => {
         default: true,
       });
       const second = await createPolicy(admin, { name: "Second policy" });
-      const vulnerabilityDefault = await testHelper.makeAuthenticatedRequest(
-        "POST",
-        `/org/${admin.organization.id}/policies/vulnerability_policy`,
-        admin.accessToken,
-        {
-          name: "Vulnerability default",
-          description: "Stays the default",
-          type: "BLACKLIST",
-          vulnerabilities: [],
-          default: true,
-        },
-      );
       const other = await otherOrgAdmin();
       const otherDefault = await createPolicy(other, { default: true });
 
@@ -162,37 +150,6 @@ describe("License policy update and delete (e2e)", () => {
       expect(defaults).toEqual([second]);
       expect((await getPolicy(admin, first)).default).toBe(false);
       expect((await getPolicy(other, otherDefault)).default).toBe(true);
-      const vulnerability = await testHelper.makeAuthenticatedRequest(
-        "GET",
-        `/org/${admin.organization.id}/policies/vulnerability_policy/${vulnerabilityDefault.json().id}`,
-        admin.accessToken,
-      );
-      expect(vulnerability.json().data.default).toBe(true);
-    });
-
-    it("returns 404 for a vulnerability policy id", async () => {
-      const created = await testHelper.makeAuthenticatedRequest(
-        "POST",
-        `/org/${admin.organization.id}/policies/vulnerability_policy`,
-        admin.accessToken,
-        {
-          name: "Vulnerability policy",
-          description: "Not a license policy",
-          type: "BLACKLIST",
-          vulnerabilities: [],
-          default: false,
-        },
-      );
-
-      const response = await testHelper.makeAuthenticatedRequest(
-        "PATCH",
-        `${base()}/${created.json().id}`,
-        admin.accessToken,
-        { name: "Renamed policy" },
-      );
-
-      expect(response.statusCode).toBe(404);
-      expect(response.json().error_code).toBe("EntityNotFound");
     });
   });
 

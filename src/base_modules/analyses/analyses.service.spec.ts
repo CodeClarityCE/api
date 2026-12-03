@@ -1,10 +1,7 @@
 import { ConfigService } from "@nestjs/config";
 import { Test, type TestingModule } from "@nestjs/testing";
-import { getRepositoryToken } from "@nestjs/typeorm";
-import type { Repository } from "typeorm";
 
 import { AnalyzerLanguagesService } from "src/base_modules/analyzers/analyzer-languages.service";
-import { Policy } from "src/codeclarity_modules/policies/policy.entity";
 import { LicensesRepository } from "src/codeclarity_modules/results/licenses/licenses.repository";
 import { AnalysisResultsRepository } from "src/codeclarity_modules/results/results.repository";
 import { SBOMRepository } from "src/codeclarity_modules/results/sbom/sbom.repository";
@@ -47,7 +44,6 @@ describe("AnalysesService", () => {
   let vulnerabilitiesRepository: VulnerabilitiesRepository;
   let licensesRepository: LicensesRepository;
   let analysesRepository: AnalysesRepository;
-  let policyRepository: Repository<Policy>;
 
   // Mock data
   const mockUser = new AuthenticatedUser("user-123", [ROLE.USER], true);
@@ -244,15 +240,6 @@ describe("AnalysesService", () => {
             detectLanguagesFromRepository: jest.fn(),
           },
         },
-        {
-          provide: getRepositoryToken(Policy, "codeclarity"),
-          useValue: {
-            find: jest.fn(),
-            findOne: jest.fn(),
-            save: jest.fn(),
-            delete: jest.fn(),
-          },
-        },
       ],
     }).compile();
 
@@ -272,7 +259,6 @@ describe("AnalysesService", () => {
     );
     licensesRepository = module.get<LicensesRepository>(LicensesRepository);
     analysesRepository = module.get<AnalysesRepository>(AnalysesRepository);
-    policyRepository = module.get(getRepositoryToken(Policy, "codeclarity"));
 
     // Reset mocks
     jest.clearAllMocks();
@@ -331,7 +317,7 @@ describe("AnalysesService", () => {
       ]);
     });
 
-    it("logs a policy id with format directives verbatim when linking it fails", async () => {
+    it("ignores the retired vulnerabilityPolicy key old clients send", async () => {
       jest.spyOn(membershipsRepository, "hasRequiredRole").mockResolvedValue();
       jest
         .spyOn(projectsRepository, "doesProjectBelongToOrg")
@@ -348,16 +334,9 @@ describe("AnalysesService", () => {
       jest
         .spyOn(organizationsRepository, "getOrganizationById")
         .mockResolvedValue(mockOrganization as any);
-      jest
+      const save = jest
         .spyOn(analysesRepository, "saveAnalysis")
         .mockResolvedValue(mockAnalysis);
-      jest
-        .spyOn(policyRepository, "findOne")
-        .mockRejectedValue(new Error("db down"));
-      const lines: string[] = [];
-      const log = jest
-        .spyOn(console, "log")
-        .mockImplementation((line: string) => lines.push(line));
 
       await service.create(
         "org-123",
@@ -366,23 +345,14 @@ describe("AnalysesService", () => {
           ...mockAnalysisCreateBody,
           config: {
             ...mockAnalysisCreateBody.config,
-            "vuln-finder": { vulnerabilityPolicy: ["%s%o policy"] },
+            "vuln-finder": { vulnerabilityPolicy: ["policy-1"], other: 1 },
           },
         },
         mockUser,
       );
-      log.mockRestore();
 
-      const entry = lines
-        .map((line) => JSON.parse(line) as Record<string, any>)
-        .find((e) => e["level"] === "warn");
-      expect(entry).toMatchObject({
-        msg: "Failed to link policy to analysis",
-        fields: {
-          policyId: "%s%o policy",
-          analysisId: "analysis-123",
-          error: "db down",
-        },
+      expect(save.mock.calls[0]![0].config["vuln-finder"]).toEqual({
+        other: 1,
       });
     });
 

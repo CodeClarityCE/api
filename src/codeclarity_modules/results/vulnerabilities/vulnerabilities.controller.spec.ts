@@ -280,7 +280,6 @@ describe("FindingsController", () => {
         undefined, // active_filters
         undefined, // search_key
         undefined, // ecosystem_filter
-        false, // show_blacklisted (default: 'false' -> false)
         {
           show_contradicted: false,
           show_retired: false,
@@ -333,7 +332,6 @@ describe("FindingsController", () => {
         "severity:HIGH", // active_filters
         "test search", // search_key
         undefined, // ecosystem_filter
-        false, // show_blacklisted (default: 'false' -> false)
         {
           show_contradicted: false,
           show_retired: false,
@@ -374,7 +372,6 @@ describe("FindingsController", () => {
         undefined, // active_filters
         undefined, // search_key
         undefined, // ecosystem_filter
-        false, // show_blacklisted (default: 'false' -> false)
         {
           show_contradicted: false,
           show_retired: false,
@@ -419,7 +416,6 @@ describe("FindingsController", () => {
         "", // active_filters
         "", // search_key
         undefined, // ecosystem_filter
-        false, // show_blacklisted (default: 'false' -> false)
         {
           show_contradicted: false,
           show_retired: false,
@@ -513,7 +509,6 @@ describe("FindingsController", () => {
         baseParams.user,
         baseParams.workspace,
         undefined, // ecosystem_filter
-        false, // show_blacklisted
         {
           show_contradicted: false,
           show_retired: false,
@@ -941,7 +936,6 @@ describe("FindingsController", () => {
         undefined, // active_filters
         undefined, // search_key
         undefined, // ecosystem_filter
-        false, // show_blacklisted (default: 'false' -> false)
         {
           show_contradicted: false,
           show_retired: false,
@@ -987,7 +981,6 @@ describe("FindingsController", () => {
         longFilter,
         "search", // search_key
         undefined, // ecosystem_filter
-        false, // show_blacklisted (default: 'false' -> false)
         {
           show_contradicted: false,
           show_retired: false,
@@ -1033,7 +1026,6 @@ describe("FindingsController", () => {
         specialChars, // active_filters
         specialChars, // search_key
         undefined, // ecosystem_filter
-        false, // show_blacklisted (default: 'false' -> false)
         {
           show_contradicted: false,
           show_retired: false,

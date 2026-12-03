@@ -221,8 +221,6 @@ export interface VulnerabilityMerged {
   Conflict: Conflict;
   VLAI: VLAI[];
   EPSS: EPSS;
-  is_blacklisted?: boolean;
-  blacklisted_by_policies?: string[];
   /** True when an exception matches every affected entry. */
   excepted?: boolean;
   /** True when any affected entry is vendor-disputed. */

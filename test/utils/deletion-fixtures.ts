@@ -32,8 +32,8 @@ export async function createProject(
 }
 
 /**
- * Creates an analysis linked to a license and a vulnerability policy, with
- * one stored result, the way the dev stack audit left it.
+ * Creates an analysis linked to a license policy, with one stored result,
+ * the way the dev stack audit left it.
  */
 export async function createAnalysisWithPolicies(
   user: TestUser,
@@ -60,28 +60,20 @@ export async function createAnalysisWithPolicies(
     licenses: ["GPL-3.0"],
     default: false,
   });
-  const vulnerabilityPolicy = await post(
-    user,
-    "/policies/vulnerability_policy",
-    {
-      name: "Vulnerability policy",
-      description: "Attached vulnerability policy",
-      type: "BLACKLIST",
-      vulnerabilities: ["CVE-2021-44228"],
-      default: false,
-    },
-  );
   const analysis = await post(user, `/projects/${projectId}/analyses`, {
     analyzer_id: analyzer.id,
     tag: "v1.0.0",
     branch: "main",
-    config: {
-      "vuln-finder": {
-        vulnerabilityPolicy: [licensePolicy.id, vulnerabilityPolicy.id],
-      },
-    },
+    config: {},
   });
 
+  // Analyses no longer link policies; older ones kept such links.
+  await testHelper
+    .getDataSource()
+    .query(
+      `INSERT INTO policy_analyses_analysis ("policyId", "analysisId") VALUES ($1, $2)`,
+      [licensePolicy.id, analysis.id],
+    );
   await testHelper
     .getDataSource()
     .query(

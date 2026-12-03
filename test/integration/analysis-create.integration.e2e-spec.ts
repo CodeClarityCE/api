@@ -25,7 +25,6 @@ import {
   UsersRepository,
 } from "../../src/base_modules/shared/repositories";
 import { User } from "../../src/base_modules/users/users.entity";
-import { Policy } from "../../src/codeclarity_modules/policies/policy.entity";
 import {
   closeScratchDatabase,
   openScratchDatabase,
@@ -87,7 +86,6 @@ describe("AnalysesService.create against Postgres", () => {
       unused,
       unused,
       new AnalysesRepository(dataSource.getRepository(Analysis)),
-      dataSource.getRepository(Policy),
       auditLog,
       new AnalyzerLanguagesService(analyzers, plugins),
     );
@@ -191,6 +189,29 @@ describe("AnalysesService.create against Postgres", () => {
 
     expect(await dataSource.getRepository(Analysis).count()).toBe(0);
     expect(publisher.published).toEqual([]);
+  });
+
+  it("starts an analysis whose config still names vulnerability policies, ignoring them", async () => {
+    const analysisId = await service.create(
+      orgId,
+      projectId,
+      {
+        ...body(),
+        config: {
+          "vuln-finder": {
+            vulnerabilityPolicy: ["00000000-0000-4000-8000-000000000000"],
+          },
+        },
+      },
+      user,
+    );
+
+    const [row] = await dataSource.query(
+      `SELECT config FROM analysis WHERE id = $1`,
+      [analysisId],
+    );
+    expect(row.config).toEqual({ "vuln-finder": {} });
+    expect(publisher.published.map((m) => m.analysis_id)).toEqual([analysisId]);
   });
 
   it("stores each step with the keys the dispatcher writes", async () => {
