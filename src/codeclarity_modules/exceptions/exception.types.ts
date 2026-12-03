@@ -3,7 +3,6 @@ import { Transform, Type } from "class-transformer";
 import {
   IsDate,
   IsEnum,
-  IsIn,
   IsInt,
   IsNotEmpty,
   IsOptional,
@@ -48,13 +47,11 @@ export enum ExceptionEndReason {
   Expired = "expired",
 }
 
-// Kinds a project-scoped exception can be created with for now.
-const CREATABLE_KINDS = [
-  ExceptionKind.NotAffected,
-  ExceptionKind.FalsePositive,
-];
-
 const STATEMENT_MAX = 2000;
+
+/** How far ahead an accepted risk may expire. */
+const ACCEPTED_RISK_MAX_DAYS = 365;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 @ValidatorConstraint({ name: "versionNeedsPackage" })
 class VersionNeedsPackage implements ValidatorConstraintInterface {
@@ -80,14 +77,33 @@ class JustificationOnlyWhenNotAffected implements ValidatorConstraintInterface {
   }
 }
 
+@ValidatorConstraint({ name: "acceptedRiskExpiry" })
+class AcceptedRiskExpiry implements ValidatorConstraintInterface {
+  validate(value: unknown, args: ValidationArguments): boolean {
+    if (
+      (args.object as CreateExceptionBody).kind !== ExceptionKind.AcceptedRisk
+    )
+      return true;
+    return (
+      value instanceof Date &&
+      value.getTime() <= Date.now() + ACCEPTED_RISK_MAX_DAYS * DAY_MS
+    );
+  }
+
+  defaultMessage(): string {
+    return `an accepted risk needs an expiry at most ${ACCEPTED_RISK_MAX_DAYS} days ahead`;
+  }
+}
+
 const toInt = ({ value }: { value: string }): number => parseInt(value, 10);
 
-/** An exception to record in one project. */
+/** An exception to record in one project or in every project of the organization. */
 export class CreateExceptionBody {
-  /** The project it applies to */
-  @ApiProperty()
+  /** The project it applies to; null applies it to every project (ADMIN and above) */
+  @ApiProperty({ nullable: true, type: String })
+  @ValidateIf((body: CreateExceptionBody) => body.project_id !== null)
   @IsUUID()
-  project_id!: string;
+  project_id!: string | null;
 
   /** Any id of the vulnerability; its aliases match too */
   @ApiProperty()
@@ -122,8 +138,9 @@ export class CreateExceptionBody {
   @Validate(VersionNeedsPackage)
   version?: string | null;
 
-  @ApiProperty({ enum: CREATABLE_KINDS })
-  @IsIn(CREATABLE_KINDS)
+  /** Accepted risk needs ADMIN or above */
+  @ApiProperty({ enum: ExceptionKind })
+  @IsEnum(ExceptionKind)
   kind!: ExceptionKind;
 
   /** Required for not affected, refused for the other kinds */
@@ -152,12 +169,17 @@ export class CreateExceptionBody {
   @MaxLength(2000)
   external_url?: string | null;
 
-  /** When it stops applying; never when absent */
+  /** When it stops applying; never when absent. Required for accepted risk, at most 365 days ahead */
   @ApiPropertyOptional({ nullable: true, type: Date })
-  @IsOptional()
+  @ValidateIf(
+    (body: CreateExceptionBody) =>
+      body.kind === ExceptionKind.AcceptedRisk ||
+      (body.expires_on !== undefined && body.expires_on !== null),
+  )
   @Type(() => Date)
   @IsDate()
   @MinDate(() => new Date(), { message: "expires_on must be in the future" })
+  @Validate(AcceptedRiskExpiry)
   expires_on?: Date | null;
 }
 
