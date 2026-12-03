@@ -49,7 +49,6 @@ import {
 import { ExperimentRunSubmission } from "../../src/codeclarity_modules/experiments/experiment-run-submission";
 import { TypeOrmExperimentStore } from "../../src/codeclarity_modules/experiments/experiment-store";
 import { ExperimentVulnerabilityInstance } from "../../src/codeclarity_modules/experiments/experiment-vulnerability-instance.entity";
-import { Policy } from "../../src/codeclarity_modules/policies/policy.entity";
 import { Result } from "../../src/codeclarity_modules/results/result.entity";
 import {
   closeScratchDatabase,
@@ -129,7 +128,6 @@ describe("ExperimentRunSubmission against Postgres", () => {
       unused,
       unused,
       analyses,
-      repo(Policy),
       organizationLogger,
       new AnalyzerLanguagesService(analyzers, plugins),
     );

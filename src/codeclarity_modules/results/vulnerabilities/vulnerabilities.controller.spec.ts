@@ -127,6 +127,7 @@ describe("FindingsController", () => {
   const mockVulnerabilityResponse: VulnerabilityDetails = {
     source_verdicts: [],
     source_verdicts_available: false,
+    ecosystem: null,
     vulnerability_info: {
       vulnerability_id: "CVE-2023-1234",
       description: "Detailed vulnerability description",
@@ -280,8 +281,11 @@ describe("FindingsController", () => {
         undefined, // active_filters
         undefined, // search_key
         undefined, // ecosystem_filter
-        false, // show_blacklisted (default: 'false' -> false)
-        { show_contradicted: false, show_retired: false },
+        {
+          show_contradicted: false,
+          show_retired: false,
+          show_excepted: false,
+        },
       );
       expect(result).toEqual(mockPaginatedResponse);
     });
@@ -329,8 +333,11 @@ describe("FindingsController", () => {
         "severity:HIGH", // active_filters
         "test search", // search_key
         undefined, // ecosystem_filter
-        false, // show_blacklisted (default: 'false' -> false)
-        { show_contradicted: false, show_retired: false },
+        {
+          show_contradicted: false,
+          show_retired: false,
+          show_excepted: false,
+        },
       );
       expect(result).toEqual(mockPaginatedResponse);
     });
@@ -366,8 +373,11 @@ describe("FindingsController", () => {
         undefined, // active_filters
         undefined, // search_key
         undefined, // ecosystem_filter
-        false, // show_blacklisted (default: 'false' -> false)
-        { show_contradicted: false, show_retired: false },
+        {
+          show_contradicted: false,
+          show_retired: false,
+          show_excepted: false,
+        },
       );
       expect(result).toEqual(mockPaginatedResponse);
     });
@@ -407,8 +417,11 @@ describe("FindingsController", () => {
         "", // active_filters
         "", // search_key
         undefined, // ecosystem_filter
-        false, // show_blacklisted (default: 'false' -> false)
-        { show_contradicted: false, show_retired: false },
+        {
+          show_contradicted: false,
+          show_retired: false,
+          show_excepted: false,
+        },
       );
       expect(result).toEqual(mockPaginatedResponse);
     });
@@ -497,8 +510,11 @@ describe("FindingsController", () => {
         baseParams.user,
         baseParams.workspace,
         undefined, // ecosystem_filter
-        false, // show_blacklisted
-        { show_contradicted: false, show_retired: false },
+        {
+          show_contradicted: false,
+          show_retired: false,
+          show_excepted: false,
+        },
       );
       expect(result).toEqual({
         data: mockStatsResponse,
@@ -626,6 +642,7 @@ describe("FindingsController", () => {
       const vulnerabilityWithMinimalFields: VulnerabilityDetails = {
         source_verdicts: [],
         source_verdicts_available: false,
+        ecosystem: null,
         vulnerability_info: {
           vulnerability_id: "vuln-123",
           description: "Vulnerability with minimal fields",
@@ -921,8 +938,11 @@ describe("FindingsController", () => {
         undefined, // active_filters
         undefined, // search_key
         undefined, // ecosystem_filter
-        false, // show_blacklisted (default: 'false' -> false)
-        { show_contradicted: false, show_retired: false },
+        {
+          show_contradicted: false,
+          show_retired: false,
+          show_excepted: false,
+        },
       );
       expect(result).toEqual(mockPaginatedResponse);
     });
@@ -963,8 +983,11 @@ describe("FindingsController", () => {
         longFilter,
         "search", // search_key
         undefined, // ecosystem_filter
-        false, // show_blacklisted (default: 'false' -> false)
-        { show_contradicted: false, show_retired: false },
+        {
+          show_contradicted: false,
+          show_retired: false,
+          show_excepted: false,
+        },
       );
       expect(result).toEqual(mockPaginatedResponse);
     });
@@ -1005,8 +1028,11 @@ describe("FindingsController", () => {
         specialChars, // active_filters
         specialChars, // search_key
         undefined, // ecosystem_filter
-        false, // show_blacklisted (default: 'false' -> false)
-        { show_contradicted: false, show_retired: false },
+        {
+          show_contradicted: false,
+          show_retired: false,
+          show_excepted: false,
+        },
       );
       expect(result).toEqual(mockPaginatedResponse);
     });

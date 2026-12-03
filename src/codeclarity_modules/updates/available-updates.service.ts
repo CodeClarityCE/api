@@ -10,7 +10,13 @@ import { RemediationsService } from "src/codeclarity_modules/remediations/remedi
 
 import { declaredDependencies } from "./declared-dependencies";
 import { packageKey, publishedVersions } from "./published-versions";
-import { dependencyUpdates, tabItems, tabOrder, tabRows } from "./tab-updates";
+import {
+  dependencyUpdates,
+  tabItems,
+  tabOrder,
+  tabRows,
+  tooNewSummary,
+} from "./tab-updates";
 import { loadUpdateDetails } from "./update-details";
 import { groupOf } from "./update-group-patterns";
 import { UpdateGroupsService } from "./update-groups.service";
@@ -21,10 +27,11 @@ import {
   versionsFetchedOn,
   withSignals,
 } from "./update-signals";
-import type {
-  AvailableUpdate,
-  AvailableUpdatesList,
-  AvailableUpdatesQuery,
+import {
+  type AvailableUpdate,
+  type AvailableUpdatesList,
+  type AvailableUpdatesQuery,
+  UpdatesTab,
 } from "./updates.types";
 
 /**
@@ -95,6 +102,7 @@ export class AvailableUpdatesService {
     return {
       rows: query.limit ? rows.slice(0, query.limit) : rows,
       versions_as_of: versionsAsOf,
+      ...tooNewSummary(tabItems(UpdatesTab.TooNew, updates, holds, now).free),
     };
   }
 

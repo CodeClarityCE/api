@@ -257,6 +257,11 @@ describe("Available updates: done counts, stale projects, new rows and versions 
   });
 
   it("has no versions-as-of date when no package was read", async () => {
-    expect(await updates()).toEqual({ rows: [], versions_as_of: null });
+    expect(await updates()).toEqual({
+      rows: [],
+      versions_as_of: null,
+      too_new_count: 0,
+      too_new_eligible_on: null,
+    });
   });
 });

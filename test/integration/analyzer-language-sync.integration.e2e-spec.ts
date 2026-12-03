@@ -27,7 +27,6 @@ import {
 } from "../../src/base_modules/shared/repositories";
 import { User } from "../../src/base_modules/users/users.entity";
 import { Experiment } from "../../src/codeclarity_modules/experiments/experiment.entity";
-import { Policy } from "../../src/codeclarity_modules/policies/policy.entity";
 import {
   closeScratchDatabase,
   openScratchDatabase,
@@ -128,7 +127,6 @@ describe("Language config of a template-based analyzer (Postgres)", () => {
       unused,
       unused,
       new AnalysesRepository(dataSource.getRepository(Analysis)),
-      dataSource.getRepository(Policy),
       auditLog,
       languages,
     );

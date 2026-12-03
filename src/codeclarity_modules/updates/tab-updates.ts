@@ -3,10 +3,11 @@ import { heldRows } from "./held-rows";
 import { tooNewNotes, tooNewTarget } from "./too-new";
 import type { UpdateGroupRef } from "./update-group-patterns";
 import { shareKey, splitHeld } from "./update-holds";
-import { compareRows, type WorkspaceUpdate } from "./update-rows";
+import { compareRows, rowKey, type WorkspaceUpdate } from "./update-rows";
 import { type PublishedVersion, updateTargets } from "./update-targets";
 import {
   type AvailableUpdate,
+  type AvailableUpdatesList,
   type UpdateHoldView,
   UpdatesTab,
 } from "./updates.types";
@@ -84,4 +85,24 @@ export function tabOrder(
   return (a, b) =>
     a.eligible_on.getTime() - b.eligible_on.getTime() ||
     compareRows({ ...a, eligible_on: b.eligible_on }, b);
+}
+
+/** How many rows the Too new tab has, and the soonest date one of them becomes eligible. */
+export function tooNewSummary(
+  items: WorkspaceUpdate[],
+): Pick<AvailableUpdatesList, "too_new_count" | "too_new_eligible_on"> {
+  // A row is eligible once all its items are, as updateRows dates it.
+  const rows = new Map<string, number>();
+  for (const item of items) {
+    const key = rowKey(item);
+    rows.set(
+      key,
+      Math.max(rows.get(key) ?? 0, item.target.eligible_on.getTime()),
+    );
+  }
+  const dates = [...rows.values()];
+  return {
+    too_new_count: dates.length,
+    too_new_eligible_on: dates.length ? new Date(Math.min(...dates)) : null,
+  };
 }

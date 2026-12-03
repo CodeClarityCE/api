@@ -23,7 +23,7 @@ import { SbomUtilsService } from "./utils/utils";
     KnowledgeModule,
     TypeOrmModule.forFeature([Result], "codeclarity"),
   ],
-  exports: [SBOMRepository, SbomUtilsService],
+  exports: [SBOMRepository, SbomUtilsService, SBOMService],
   providers: [
     SBOMService,
     AnalysisResultsService,

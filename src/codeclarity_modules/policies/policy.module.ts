@@ -3,12 +3,10 @@ import { TypeOrmModule } from "@nestjs/typeorm";
 
 import { LicensePolicyModule } from "./license/license.module";
 import { Policy } from "./policy.entity";
-import { VulnerabilityPolicyModule } from "./vulnerability/vulnerability.module";
 
 @Module({
   imports: [
     LicensePolicyModule,
-    VulnerabilityPolicyModule,
     TypeOrmModule.forFeature([Policy], "codeclarity"),
   ],
 })

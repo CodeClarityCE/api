@@ -2,6 +2,13 @@ import { ApiProperty } from "@nestjs/swagger";
 import { Transform } from "class-transformer";
 import { IsEnum, IsInt, IsOptional, IsUUID, Max, Min } from "class-validator";
 
+import {
+  type Host,
+  SOURCE_HOSTS,
+  SourceChangesBasis,
+  type SourceChangesLink,
+} from "src/codeclarity_modules/vulnerability_instances/diff-links";
+
 /** Which list of available updates to read. */
 export enum UpdatesTab {
   Eligible = "eligible",
@@ -96,6 +103,19 @@ export class AvailableUpdatesQuery {
   limit?: number;
 }
 
+/** A compare view of a member's source changes, from its oldest resolved version to its target. */
+export class SourceChanges implements SourceChangesLink {
+  @ApiProperty()
+  url!: string;
+
+  @ApiProperty({ enum: SOURCE_HOSTS })
+  host!: Host;
+
+  /** Commits when the registry recorded both, else guessed tags */
+  @ApiProperty({ enum: SourceChangesBasis })
+  built_from!: SourceChangesBasis;
+}
+
 /** One package a row updates, with its versions across the row's projects. */
 export class AvailableUpdateMember {
   @ApiProperty()
@@ -121,6 +141,14 @@ export class AvailableUpdateMember {
   /** The source repository's releases page on GitHub or GitLab, else the homepage */
   @ApiProperty({ nullable: true, type: String })
   changelog_url!: string | null;
+
+  /** Null without a GitHub or GitLab source repository */
+  @ApiProperty({ nullable: true, type: SourceChanges })
+  source_changes!: SourceChanges | null;
+
+  /** Diffs the oldest resolved and target packages as the registry serves them; null outside npm */
+  @ApiProperty({ nullable: true, type: String })
+  published_changes_command!: string | null;
 
   /** Direct dependencies the target declares that a resolved version does not, by name */
   @ApiProperty({ type: [String] })
@@ -352,4 +380,12 @@ export class AvailableUpdatesList {
   /** The oldest registry fetch among the packages read; null when none was fetched */
   @ApiProperty({ nullable: true, type: Date })
   versions_as_of!: Date | null;
+
+  /** Rows the Too new tab lists for the same project filter */
+  @ApiProperty()
+  too_new_count!: number;
+
+  /** The soonest date a Too new tab row becomes eligible; null when there is none */
+  @ApiProperty({ nullable: true, type: Date })
+  too_new_eligible_on!: Date | null;
 }

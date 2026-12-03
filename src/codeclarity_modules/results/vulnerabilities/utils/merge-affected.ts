@@ -31,6 +31,8 @@ export function affectedOf(finding: Vulnerability): AffectedVuln {
     ...(finding.ContradictedBy
       ? { ContradictedBy: finding.ContradictedBy }
       : {}),
+    ...(finding.Ecosystem ? { Ecosystem: finding.Ecosystem } : {}),
+    ...(finding.Exception ? { exception: finding.Exception } : {}),
   };
 }
 

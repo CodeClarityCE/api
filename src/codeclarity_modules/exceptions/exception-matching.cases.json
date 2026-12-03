@@ -1,0 +1,347 @@
+{
+  "description": "Whether an exception matches a vulnerability instance (ADR 0028). The API's integration suite and vuln-finder's notification test both run these. scope is the exception's: the instance's own project or another project. state is the exception's at the time of the read: active, expires_later (active with an expiry ahead), expired, or not_yet_created.",
+  "cases": [
+    {
+      "name": "same id in the same project",
+      "instance": {
+        "vulnerability_id": "CVE-2099-0001",
+        "aliases": [],
+        "package": "lodash",
+        "ecosystem": "npm",
+        "version": "4.17.15"
+      },
+      "exception": {
+        "scope": "project",
+        "vulnerability_id": "CVE-2099-0001",
+        "package": null,
+        "ecosystem": null,
+        "version": null,
+        "state": "active"
+      },
+      "excepted": true
+    },
+    {
+      "name": "same id in another project",
+      "instance": {
+        "vulnerability_id": "CVE-2099-0001",
+        "aliases": [],
+        "package": "lodash",
+        "ecosystem": "npm",
+        "version": "4.17.15"
+      },
+      "exception": {
+        "scope": "other_project",
+        "vulnerability_id": "CVE-2099-0001",
+        "package": null,
+        "ecosystem": null,
+        "version": null,
+        "state": "active"
+      },
+      "excepted": false
+    },
+    {
+      "name": "another vulnerability id",
+      "instance": {
+        "vulnerability_id": "CVE-2099-0001",
+        "aliases": [],
+        "package": "lodash",
+        "ecosystem": "npm",
+        "version": "4.17.15"
+      },
+      "exception": {
+        "scope": "project",
+        "vulnerability_id": "CVE-2099-0002",
+        "package": null,
+        "ecosystem": null,
+        "version": null,
+        "state": "active"
+      },
+      "excepted": false
+    },
+    {
+      "name": "id in lower case",
+      "instance": {
+        "vulnerability_id": "CVE-2099-0001",
+        "aliases": [],
+        "package": "lodash",
+        "ecosystem": "npm",
+        "version": "4.17.15"
+      },
+      "exception": {
+        "scope": "project",
+        "vulnerability_id": "cve-2099-0001",
+        "package": null,
+        "ecosystem": null,
+        "version": null,
+        "state": "active"
+      },
+      "excepted": true
+    },
+    {
+      "name": "CVE exception on an instance listed under its GHSA id",
+      "instance": {
+        "vulnerability_id": "GHSA-aaaa-bbbb-cccc",
+        "aliases": ["CVE-2099-0001"],
+        "package": "lodash",
+        "ecosystem": "npm",
+        "version": "4.17.15"
+      },
+      "exception": {
+        "scope": "project",
+        "vulnerability_id": "CVE-2099-0001",
+        "package": null,
+        "ecosystem": null,
+        "version": null,
+        "state": "active"
+      },
+      "excepted": true
+    },
+    {
+      "name": "GHSA exception in another case on an instance with that alias",
+      "instance": {
+        "vulnerability_id": "CVE-2099-0001",
+        "aliases": ["GHSA-aaaa-bbbb-cccc"],
+        "package": "lodash",
+        "ecosystem": "npm",
+        "version": "4.17.15"
+      },
+      "exception": {
+        "scope": "project",
+        "vulnerability_id": "ghsa-AAAA-bbbb-CCCC",
+        "package": null,
+        "ecosystem": null,
+        "version": null,
+        "state": "active"
+      },
+      "excepted": true
+    },
+    {
+      "name": "same package",
+      "instance": {
+        "vulnerability_id": "CVE-2099-0001",
+        "aliases": [],
+        "package": "lodash",
+        "ecosystem": "npm",
+        "version": "4.17.15"
+      },
+      "exception": {
+        "scope": "project",
+        "vulnerability_id": "CVE-2099-0001",
+        "package": "lodash",
+        "ecosystem": null,
+        "version": null,
+        "state": "active"
+      },
+      "excepted": true
+    },
+    {
+      "name": "another package",
+      "instance": {
+        "vulnerability_id": "CVE-2099-0001",
+        "aliases": [],
+        "package": "lodash",
+        "ecosystem": "npm",
+        "version": "4.17.15"
+      },
+      "exception": {
+        "scope": "project",
+        "vulnerability_id": "CVE-2099-0001",
+        "package": "underscore",
+        "ecosystem": null,
+        "version": null,
+        "state": "active"
+      },
+      "excepted": false
+    },
+    {
+      "name": "same ecosystem",
+      "instance": {
+        "vulnerability_id": "CVE-2099-0001",
+        "aliases": [],
+        "package": "lodash",
+        "ecosystem": "npm",
+        "version": "4.17.15"
+      },
+      "exception": {
+        "scope": "project",
+        "vulnerability_id": "CVE-2099-0001",
+        "package": "lodash",
+        "ecosystem": "npm",
+        "version": null,
+        "state": "active"
+      },
+      "excepted": true
+    },
+    {
+      "name": "another ecosystem",
+      "instance": {
+        "vulnerability_id": "CVE-2099-0001",
+        "aliases": [],
+        "package": "lodash",
+        "ecosystem": "Packagist",
+        "version": "4.17.15"
+      },
+      "exception": {
+        "scope": "project",
+        "vulnerability_id": "CVE-2099-0001",
+        "package": "lodash",
+        "ecosystem": "npm",
+        "version": null,
+        "state": "active"
+      },
+      "excepted": false
+    },
+    {
+      "name": "an ecosystem on an instance with none",
+      "instance": {
+        "vulnerability_id": "CVE-2099-0001",
+        "aliases": [],
+        "package": "lodash",
+        "ecosystem": null,
+        "version": "4.17.15"
+      },
+      "exception": {
+        "scope": "project",
+        "vulnerability_id": "CVE-2099-0001",
+        "package": "lodash",
+        "ecosystem": "npm",
+        "version": null,
+        "state": "active"
+      },
+      "excepted": false
+    },
+    {
+      "name": "no ecosystem on an instance with one",
+      "instance": {
+        "vulnerability_id": "CVE-2099-0001",
+        "aliases": [],
+        "package": "lodash",
+        "ecosystem": "npm",
+        "version": "4.17.15"
+      },
+      "exception": {
+        "scope": "project",
+        "vulnerability_id": "CVE-2099-0001",
+        "package": "lodash",
+        "ecosystem": null,
+        "version": null,
+        "state": "active"
+      },
+      "excepted": true
+    },
+    {
+      "name": "no ecosystem on an instance with none",
+      "instance": {
+        "vulnerability_id": "CVE-2099-0001",
+        "aliases": [],
+        "package": "lodash",
+        "ecosystem": null,
+        "version": "4.17.15"
+      },
+      "exception": {
+        "scope": "project",
+        "vulnerability_id": "CVE-2099-0001",
+        "package": "lodash",
+        "ecosystem": null,
+        "version": null,
+        "state": "active"
+      },
+      "excepted": true
+    },
+    {
+      "name": "same installed version",
+      "instance": {
+        "vulnerability_id": "CVE-2099-0001",
+        "aliases": [],
+        "package": "lodash",
+        "ecosystem": "npm",
+        "version": "4.17.15"
+      },
+      "exception": {
+        "scope": "project",
+        "vulnerability_id": "CVE-2099-0001",
+        "package": "lodash",
+        "ecosystem": "npm",
+        "version": "4.17.15",
+        "state": "active"
+      },
+      "excepted": true
+    },
+    {
+      "name": "another installed version",
+      "instance": {
+        "vulnerability_id": "CVE-2099-0001",
+        "aliases": [],
+        "package": "lodash",
+        "ecosystem": "npm",
+        "version": "4.17.16"
+      },
+      "exception": {
+        "scope": "project",
+        "vulnerability_id": "CVE-2099-0001",
+        "package": "lodash",
+        "ecosystem": "npm",
+        "version": "4.17.15",
+        "state": "active"
+      },
+      "excepted": false
+    },
+    {
+      "name": "expires later",
+      "instance": {
+        "vulnerability_id": "CVE-2099-0001",
+        "aliases": [],
+        "package": "lodash",
+        "ecosystem": "npm",
+        "version": "4.17.15"
+      },
+      "exception": {
+        "scope": "project",
+        "vulnerability_id": "CVE-2099-0001",
+        "package": null,
+        "ecosystem": null,
+        "version": null,
+        "state": "expires_later"
+      },
+      "excepted": true
+    },
+    {
+      "name": "expired",
+      "instance": {
+        "vulnerability_id": "CVE-2099-0001",
+        "aliases": [],
+        "package": "lodash",
+        "ecosystem": "npm",
+        "version": "4.17.15"
+      },
+      "exception": {
+        "scope": "project",
+        "vulnerability_id": "CVE-2099-0001",
+        "package": null,
+        "ecosystem": null,
+        "version": null,
+        "state": "expired"
+      },
+      "excepted": false
+    },
+    {
+      "name": "not yet created",
+      "instance": {
+        "vulnerability_id": "CVE-2099-0001",
+        "aliases": [],
+        "package": "lodash",
+        "ecosystem": "npm",
+        "version": "4.17.15"
+      },
+      "exception": {
+        "scope": "project",
+        "vulnerability_id": "CVE-2099-0001",
+        "package": null,
+        "ecosystem": null,
+        "version": null,
+        "state": "not_yet_created"
+      },
+      "excepted": false
+    }
+  ]
+}

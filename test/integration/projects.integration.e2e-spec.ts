@@ -488,7 +488,7 @@ describe("Projects Integration (e2e)", () => {
       expect(await leftoverRows([analysisId], projectId)).toEqual({
         analyses: 1,
         results: 1,
-        policyLinks: 2,
+        policyLinks: 1,
         orgLinks: 1,
         projects: 1,
       });
@@ -512,7 +512,7 @@ describe("Projects Integration (e2e)", () => {
       expect(await leftoverRows([analysisId], projectId)).toEqual({
         analyses: 1,
         results: 1,
-        policyLinks: 2,
+        policyLinks: 1,
         orgLinks: 1,
         projects: 1,
       });

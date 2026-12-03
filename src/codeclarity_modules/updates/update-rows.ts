@@ -44,14 +44,24 @@ export interface RowDescriber {
     | "resolved_vulnerability_count"
     | "resolved_vulnerability_id"
   >;
-  /** One member's changelog and new dependencies, from that member's items */
+  /** One member's review links and new dependencies, from that member's items */
   member(
     items: WorkspaceUpdate[],
-  ): Pick<AvailableUpdateMember, "changelog_url" | "new_dependencies">;
+  ): Pick<
+    AvailableUpdateMember,
+    | "changelog_url"
+    | "source_changes"
+    | "published_changes_command"
+    | "new_dependencies"
+  >;
 }
 
-// The row a workspace update belongs to: package, target kind and target version, or group, ecosystem and target kind.
-const rowKey = ({ dependency, target, group }: WorkspaceUpdate): string =>
+/** The row a workspace update belongs to: package, target kind and target version, or group, ecosystem and target kind. */
+export const rowKey = ({
+  dependency,
+  target,
+  group,
+}: WorkspaceUpdate): string =>
   group
     ? [UpdateRowKind.Group, group.id, dependency.ecosystem, target.kind].join(
         ":",

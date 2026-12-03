@@ -1,6 +1,6 @@
 {
   "name": "api",
-  "version": "0.0.65-alpha",
+  "version": "0.0.66-alpha",
   "description": "",
   "author": "",
   "private": true,
@@ -79,6 +79,8 @@
     "@types/node": "26.6.10",
     "@types/pg": "8.23.1",
     "@types/semver": "7.8.0",
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1",
     "eslint": "10.15.0",
     "eslint-config-prettier": "10.1.8",
     "eslint-plugin-security": "4.2.1",
