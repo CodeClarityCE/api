@@ -1,6 +1,4 @@
 import { Injectable } from "@nestjs/common";
-import { InjectRepository } from "@nestjs/typeorm";
-import { Repository } from "typeorm";
 
 import {
   Analysis,
@@ -24,10 +22,6 @@ import {
   BatchItemResult,
   BatchResponse,
 } from "src/base_modules/projects/project.types";
-import {
-  Policy,
-  POLICY_ANALYSES_TABLE,
-} from "src/codeclarity_modules/policies/policy.entity";
 import { LicensesRepository } from "src/codeclarity_modules/results/licenses/licenses.repository";
 import { Output as LicensesOutput } from "src/codeclarity_modules/results/licenses/licenses.types";
 import { AnalysisResultsRepository } from "src/codeclarity_modules/results/results.repository";
@@ -74,16 +68,11 @@ interface AnalysisResultRecord {
   plugin: string;
 }
 
-/** Configuration input for vuln-finder plugin */
-interface VulnFinderConfigInput {
-  vulnerabilityPolicy?: string[];
-  [key: string]: unknown;
-}
-
-/** Analysis configuration input passed from the user */
-interface AnalysisConfigInput {
-  "vuln-finder"?: VulnFinderConfigInput;
-  [key: string]: Record<string, unknown> | undefined;
+// Vulnerability policies are retired (ADR 0028): old clients may still send the key.
+function dropRetiredConfig(
+  config: Record<string, Record<string, unknown>>,
+): void {
+  delete config["vuln-finder"]?.["vulnerabilityPolicy"];
 }
 
 @Injectable()
@@ -104,8 +93,6 @@ export class AnalysesService {
     private readonly vulnerabilitiesRepository: VulnerabilitiesRepository,
     private readonly licensesRepository: LicensesRepository,
     private readonly analysesRepository: AnalysesRepository,
-    @InjectRepository(Policy, "codeclarity")
-    private policyRepository: Repository<Policy>,
     private readonly organizationLoggerService: OrganizationLoggerService,
     private readonly analyzerLanguages: AnalyzerLanguagesService,
   ) {}
@@ -235,6 +222,8 @@ export class AnalysesService {
       stages.push(steps);
     }
 
+    dropRetiredConfig(analysisData.config);
+
     // Merge user-provided configuration with default or existing configuration
     for (const [pluginName, pluginConfig] of Object.entries(
       analysisData.config,
@@ -300,13 +289,6 @@ export class AnalysesService {
     const created_analysis = await this.analysesRepository.saveAnalysis(
       analysis,
       options.inTransaction,
-    );
-
-    // Link vulnerability policies to the analysis if any were provided
-    await this.linkPoliciesToAnalysis(
-      created_analysis.id,
-      analysisData.config,
-      orgId,
     );
 
     // Scheduled analyses (daily/weekly) are started later by the scheduler,
@@ -1006,68 +988,6 @@ export class AnalysesService {
         analysisId: message.analysis_id,
         projectId: message.project_id,
         organizationId: message.organization_id,
-        error: (err as Error).message,
-      });
-    }
-  }
-
-  /**
-   * Link vulnerability policies to an analysis
-   */
-  private async linkPoliciesToAnalysis(
-    analysisId: string,
-    config: AnalysisConfigInput,
-    orgId: string,
-  ): Promise<void> {
-    try {
-      const vulnFinderConfig = config?.["vuln-finder"];
-      if (!vulnFinderConfig?.vulnerabilityPolicy) {
-        return; // No vulnerability policy configuration
-      }
-
-      const policyIds = vulnFinderConfig.vulnerabilityPolicy;
-
-      for (const policyId of policyIds) {
-        if (policyId.trim()) {
-          await this.linkSinglePolicyToAnalysis(policyId, analysisId, orgId);
-        }
-      }
-    } catch (err) {
-      this.logger.warn("Failed to process policy linking for analysis", {
-        analysisId,
-        organizationId: orgId,
-        error: (err as Error).message,
-      });
-    }
-  }
-
-  /**
-   * Link a single policy to an analysis
-   */
-  private async linkSinglePolicyToAnalysis(
-    policyId: string,
-    analysisId: string,
-    orgId: string,
-  ): Promise<void> {
-    try {
-      // Verify the policy exists and belongs to the organization
-      const policy = await this.policyRepository.findOne({
-        where: { id: policyId },
-        relations: { organizations: true },
-      });
-
-      if (policy?.organizations.some((org) => org.id === orgId)) {
-        // Create the policy-analysis relationship directly
-        await this.policyRepository.manager.query(
-          `INSERT INTO ${POLICY_ANALYSES_TABLE} ("policyId", "analysisId") VALUES ($1, $2)`,
-          [policyId, analysisId],
-        );
-      }
-    } catch (err) {
-      this.logger.warn("Failed to link policy to analysis", {
-        policyId,
-        analysisId,
-        organizationId: orgId,
         error: (err as Error).message,
       });
     }

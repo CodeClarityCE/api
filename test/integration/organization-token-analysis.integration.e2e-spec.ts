@@ -4,6 +4,7 @@ import { tmpdir } from "os";
 import { join } from "path";
 
 import { MemberRole } from "../../src/base_modules/organizations/memberships/orgMembership.types";
+import { VulnerabilityInstanceWriter } from "../../src/codeclarity_modules/vulnerability_instances/vulnerability-instance-writer.service";
 import { auditEntries } from "../utils/audit-log";
 import { testHelper, type TestUser } from "../utils/integration-test-helper";
 
@@ -199,16 +200,13 @@ describe("Analysing an upload with an Organization token (e2e)", () => {
   });
 
   // A finished analysis with one critical finding; the id is no CVE, so no knowledge lookup runs.
-  async function finishedAnalysis(
-    projectId: string,
-    config: object = {},
-  ): Promise<string> {
+  async function finishedAnalysis(projectId: string): Promise<string> {
     const analysisId = randomUUID();
     const data = testHelper.getDataSource();
     await data.query(
       `INSERT INTO analysis (id, created_on, config, status, steps, branch, "projectId", "organizationId")
-       VALUES ($1, now(), $4, 'completed', '[]', 'main', $2, $3)`,
-      [analysisId, projectId, admin.organization.id, JSON.stringify(config)],
+       VALUES ($1, now(), '{}', 'completed', '[]', 'main', $2, $3)`,
+      [analysisId, projectId, admin.organization.id],
     );
     const vulnerability = {
       Id: "TEST-0001",
@@ -332,25 +330,24 @@ describe("Analysing an upload with an Organization token (e2e)", () => {
     ]);
   });
 
-  it("a token, like a member, does not see findings the analysis's policy accepts", async () => {
-    const policy = await testHelper.makeAuthenticatedRequest(
-      "POST",
-      `/org/${admin.organization.id}/policies/vulnerability_policy`,
-      admin.accessToken,
-      {
-        name: "Accepted risks",
-        description: "",
-        type: "BLACKLIST",
-        vulnerabilities: ["TEST-0001"],
-        default: false,
-      },
-    );
+  it("a token, like a member, does not see findings an exception excepts", async () => {
     const projectId = (
       await createUploadProject(await issueToken("analyze"))
     ).json().id;
-    const analysisId = await finishedAnalysis(projectId, {
-      "vuln-finder": { vulnerabilityPolicy: [policy.json().id] },
-    });
+    const analysisId = await finishedAnalysis(projectId);
+    await testHelper.getApp().get(VulnerabilityInstanceWriter).writePending();
+    const excepted = await testHelper.makeAuthenticatedRequest(
+      "POST",
+      `/org/${admin.organization.id}/exceptions`,
+      admin.accessToken,
+      {
+        project_id: projectId,
+        vulnerability_id: "TEST-0001",
+        kind: "false_positive",
+        statement: "Not reachable",
+      },
+    );
+    expect(excepted.statusCode).toBe(201);
 
     expect((await findings(projectId, analysisId)).json().data).toEqual([]);
   });

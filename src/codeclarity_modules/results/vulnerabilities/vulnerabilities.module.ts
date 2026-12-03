@@ -3,7 +3,6 @@ import { TypeOrmModule } from "@nestjs/typeorm";
 
 import { OrganizationsModule } from "src/base_modules/organizations/organizations.module";
 import { KnowledgeModule } from "src/codeclarity_modules/knowledge/knowledge.module";
-import { VulnerabilityPolicyModule } from "src/codeclarity_modules/policies/vulnerability/vulnerability.module";
 import { Result } from "src/codeclarity_modules/results/result.entity";
 
 import { AnalysisResultsRepository } from "../results.repository";
@@ -24,7 +23,6 @@ import { VulnerabilityService } from "./vulnerability.service";
     OrganizationsModule,
     KnowledgeModule,
     forwardRef(() => SbomModule),
-    forwardRef(() => VulnerabilityPolicyModule),
     TypeOrmModule.forFeature([Result], "codeclarity"),
   ],
   exports: [

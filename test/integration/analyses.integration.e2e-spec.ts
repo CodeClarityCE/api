@@ -448,10 +448,10 @@ describe("Analyses Integration (e2e)", () => {
       expect(getResponse.statusCode).toBe(404);
     });
 
-    it("should delete an analysis with license and vulnerability policies attached", async () => {
+    it("should delete an analysis with a license policy attached", async () => {
       await useDeployedJoinTableKeys();
       const id = await createAnalysisWithPolicies(adminUser, projectId);
-      expect((await leftoverRows([id], projectId)).policyLinks).toBe(2);
+      expect((await leftoverRows([id], projectId)).policyLinks).toBe(1);
 
       const response = await testHelper.makeAuthenticatedRequest(
         "DELETE",

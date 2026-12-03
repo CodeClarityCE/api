@@ -23,7 +23,7 @@ describe("Dashboard impact analysis (e2e)", () => {
     seed = new VulnerabilityInstanceFixtures(user);
   });
 
-  it("reads each project's current analysis and leaves out hidden and policy-excluded instances", async () => {
+  it("reads each project's current analysis and leaves out hidden and excepted instances", async () => {
     const api = await seed.project("api");
     const finding = (id: string, cia: number) => ({
       id,
@@ -38,7 +38,6 @@ describe("Dashboard impact analysis (e2e)", () => {
     await seed.analysis({
       projectId: api,
       age: "1 day",
-      policyExcludes: ["CVE-2099-9003"],
       workspaces: {
         ".": {
           findings: [
@@ -62,6 +61,7 @@ describe("Dashboard impact analysis (e2e)", () => {
       workspaces: { ".": { findings: [finding("CVE-2099-9005", 0.7)] } },
     });
     await seed.store();
+    await seed.exception(api, "CVE-2099-9003");
 
     const response = await testHelper.makeAuthenticatedRequest(
       "GET",

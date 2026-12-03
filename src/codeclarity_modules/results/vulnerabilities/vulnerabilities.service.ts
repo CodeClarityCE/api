@@ -7,7 +7,6 @@ import { EPSSRepository } from "src/codeclarity_modules/knowledge/epss/epss.repo
 import { GCVERepository } from "src/codeclarity_modules/knowledge/gcve/gcve.repository";
 import { NVDRepository } from "src/codeclarity_modules/knowledge/nvd/nvd.repository";
 import { OSVRepository } from "src/codeclarity_modules/knowledge/osv/osv.repository";
-import { VulnerabilityPolicyService } from "src/codeclarity_modules/policies/vulnerability/vulnerability.service";
 import { Dependency } from "src/codeclarity_modules/results/sbom/sbom.types";
 import { StatusResponse } from "src/codeclarity_modules/results/status.types";
 import { paginate } from "src/codeclarity_modules/results/utils/utils";
@@ -54,16 +53,6 @@ interface NvdDescription {
   value: string;
 }
 
-/** Analysis config structure for vuln-finder */
-interface VulnFinderConfig {
-  vulnerabilityPolicy?: string[];
-}
-
-/** Analysis config record type */
-interface AnalysisConfig {
-  "vuln-finder"?: VulnFinderConfig;
-}
-
 /** The AI assessment of a match, or null when it has no score. */
 function scoredVlai(
   vuln: unknown,
@@ -82,7 +71,6 @@ function scoredVlai(
 export class VulnerabilitiesService {
   private readonly logger = CodeClarityLogger.forService("Vulnerabilities");
 
-  // eslint-disable-next-line max-params
   constructor(
     private readonly analysisResultsService: AnalysisResultsService,
     private readonly findingsUtilsService: VulnerabilitiesUtilsService,
@@ -94,7 +82,6 @@ export class VulnerabilitiesService {
     private readonly cweRepository: CWERepository,
     private readonly epssRepository: EPSSRepository,
     private readonly gcveRepository: GCVERepository,
-    private readonly vulnerabilityPolicyService: VulnerabilityPolicyService,
     private readonly analysesRepository: AnalysesRepository,
     private readonly findingExceptions: FindingExceptions,
   ) {}
@@ -106,7 +93,6 @@ export class VulnerabilitiesService {
     user: AuthenticatedUser,
     workspace: string,
     ecosystem_filter?: string,
-    show_blacklisted?: boolean,
     hidden: HiddenFilters = {},
   ): Promise<VulnerabilityAnalysisStats & HiddenSummary> {
     // Check if the user is allowed to view this analysis result
@@ -141,24 +127,12 @@ export class VulnerabilitiesService {
         hidden,
       );
 
-    // Both scans drop this analysis's policy exclusions, so the diffs compare like with like.
-    let findingsArray = findings;
-    let findingsArrayPrevious = findingsPrevious;
-    if (show_blacklisted === false) {
-      const { vulnerabilities: excluded } =
-        await this.getBlacklistedVulnerabilities(analysisId, orgId, user);
-      const kept = (finding: Vulnerability): boolean =>
-        !excluded.has(finding.VulnerabilityId);
-      findingsArray = findings.filter(kept);
-      findingsArrayPrevious = findingsPrevious.filter(kept);
-    }
-
     const wStats = computeVulnerabilityStats(
-      findingsArray,
+      findings,
       mergedSbom.workspaces[workspace]!.dependencies,
     );
     const wBeforeStats = computeVulnerabilityStats(
-      findingsArrayPrevious,
+      findingsPrevious,
       dependencyMapPrevious,
     );
 
@@ -282,7 +256,6 @@ export class VulnerabilitiesService {
     active_filters_string: string | undefined,
     search_key: string | undefined,
     ecosystem_filter?: string,
-    show_blacklisted?: boolean,
     hidden: HiddenFilters = {},
   ): Promise<PaginatedResponse & HiddenSummary> {
     // Check if the user is allowed to view this analysis result
@@ -360,33 +333,13 @@ export class VulnerabilitiesService {
       }
     }
 
-    // Get blacklisted vulnerabilities from policies
-    const { vulnerabilities: blacklistedVulns, policies: policyNames } =
-      await this.getBlacklistedVulnerabilities(analysisId, orgId, user);
-
-    // Mark blacklisted vulnerabilities and apply filtering
-    const allFindings = Array.from(findingsMerged.values()).map((finding) => {
-      const isBlacklisted = blacklistedVulns.has(finding.Vulnerability);
-      const policyName = policyNames.get(finding.Vulnerability);
-      const blacklistedByPolicies =
-        isBlacklisted && policyName ? [policyName] : [];
-
-      return {
-        ...finding,
-        is_blacklisted: isBlacklisted,
-        blacklisted_by_policies: blacklistedByPolicies,
-        excepted: finding.Affected.every((affected) => !!affected.exception),
-      };
-    });
-
-    // Filter out blacklisted vulnerabilities if show_blacklisted is false
-    const findingsToProcess =
-      show_blacklisted === false
-        ? allFindings.filter((finding) => !finding.is_blacklisted)
-        : allFindings;
+    const allFindings = Array.from(findingsMerged.values()).map((finding) => ({
+      ...finding,
+      excepted: finding.Affected.every((affected) => !!affected.exception),
+    }));
 
     const [filtered, filterCount] = this.findingsFilterService.filter(
-      findingsToProcess,
+      allFindings,
       search_key,
       active_filters,
     );
@@ -722,96 +675,5 @@ export class VulnerabilitiesService {
       });
     }
     return { findings: [], dependencies: {} };
-  }
-
-  /**
-   * Get blacklisted vulnerabilities from analysis configuration
-   */
-  private async getBlacklistedVulnerabilities(
-    analysisId: string,
-    orgId: string,
-    user: AuthenticatedUser,
-  ): Promise<{ vulnerabilities: Set<string>; policies: Map<string, string> }> {
-    try {
-      // Get the analysis to access its configuration
-      const analysis =
-        await this.analysesRepository.getAnalysisById(analysisId);
-
-      if (!analysis.config || typeof analysis.config !== "object") {
-        return { vulnerabilities: new Set(), policies: new Map() };
-      }
-
-      // Extract vulnerability policies from vuln-finder configuration
-      const config = analysis.config as AnalysisConfig;
-      const vulnFinderConfig = config["vuln-finder"];
-      if (
-        !vulnFinderConfig?.vulnerabilityPolicy ||
-        !Array.isArray(vulnFinderConfig.vulnerabilityPolicy)
-      ) {
-        return { vulnerabilities: new Set(), policies: new Map() };
-      }
-
-      const policyIds = vulnFinderConfig.vulnerabilityPolicy.filter(
-        (id): id is string => typeof id === "string" && id.trim() !== "",
-      );
-      if (policyIds.length === 0) {
-        return { vulnerabilities: new Set(), policies: new Map() };
-      }
-
-      // Fetch all vulnerability policies using the unified policy table
-      const blacklistedVulns = new Set<string>();
-      const policyNames = new Map<string, string>();
-
-      for (const policyId of policyIds) {
-        await this.fetchPolicyVulnerabilities(
-          orgId,
-          policyId,
-          user,
-          blacklistedVulns,
-          policyNames,
-        );
-      }
-
-      return { vulnerabilities: blacklistedVulns, policies: policyNames };
-    } catch (err) {
-      this.logger.warn("Could not read the analysis vulnerability policies", {
-        analysisId,
-        error: (err as Error).message,
-      });
-      return { vulnerabilities: new Set(), policies: new Map() };
-    }
-  }
-
-  /**
-   * Fetch vulnerabilities from a single policy and add to the sets
-   */
-  private async fetchPolicyVulnerabilities(
-    orgId: string,
-    policyId: string,
-    user: AuthenticatedUser,
-    blacklistedVulns: Set<string>,
-    policyNames: Map<string, string>,
-  ): Promise<void> {
-    try {
-      // Get policy directly from the unified policy table
-      // The caller already has access to the analysis, so it may read the org's policies.
-      const policy = await this.vulnerabilityPolicyService.get(
-        orgId,
-        policyId,
-        user,
-      );
-      if (policy?.content && Array.isArray(policy.content)) {
-        for (const vuln of policy.content) {
-          blacklistedVulns.add(vuln);
-          policyNames.set(vuln, policy.name);
-        }
-      }
-    } catch (err) {
-      // Skip invalid policy IDs
-      this.logger.warn("Could not fetch a vulnerability policy", {
-        policyId,
-        error: (err as Error).message,
-      });
-    }
   }
 }

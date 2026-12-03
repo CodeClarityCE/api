@@ -276,13 +276,12 @@ describe("Organization vulnerability list (e2e)", () => {
       { source: "osv", verdict: "retired" },
       { source: "nvd", verdict: "retired" },
     ];
-    // One shown, one contradicted, one retired everywhere, one excluded by policy
-    // and one both contradicted and excluded.
+    // One shown, one contradicted, one retired everywhere, one excepted
+    // and one both contradicted and excepted.
     const seedHidden = async (): Promise<string> => {
       const api = await seed.project("api");
       await seed.analysis({
         projectId: api,
-        policyExcludes: ["CVE-2024-0004", "CVE-2024-0005"],
         workspaces: {
           ".": {
             findings: [
@@ -311,12 +310,14 @@ describe("Organization vulnerability list (e2e)", () => {
         },
       });
       await seed.store();
+      await seed.exception(api, "CVE-2024-0004");
+      await seed.exception(api, "CVE-2024-0005");
       return api;
     };
     const ids = (response: ListResponse): string[] =>
       response.data.map((row) => row.vulnerability_id);
 
-    it("leaves out contradicted, retired and policy-excluded instances and counts them per reason", async () => {
+    it("leaves out contradicted, retired and excepted instances and counts them per reason", async () => {
       await seedHidden();
 
       const response = await list();
@@ -325,8 +326,7 @@ describe("Organization vulnerability list (e2e)", () => {
       expect(response.hidden_counts).toEqual({
         contradicted: 2,
         retired_all: 1,
-        excluded_by_policy: 2,
-        excepted: 0,
+        excepted: 2,
       });
       expect(response.severity_counts).toMatchObject({ CRITICAL: 1, HIGH: 0 });
     });
@@ -335,9 +335,9 @@ describe("Organization vulnerability list (e2e)", () => {
       await seedHidden();
 
       const contradictedOnly = await list("&show=contradicted");
-      const both = await list("&show=contradicted,excluded_by_policy");
+      const both = await list("&show=contradicted,excepted");
 
-      // CVE-2024-0005 stays hidden until its policy exclusion is shown too.
+      // CVE-2024-0005 stays hidden until excepted instances are shown too.
       expect(ids(contradictedOnly)).toEqual(["CVE-2024-0001", "CVE-2024-0002"]);
       expect(contradictedOnly.severity_counts).toMatchObject({
         CRITICAL: 1,
@@ -352,8 +352,7 @@ describe("Organization vulnerability list (e2e)", () => {
       expect(both.hidden_counts).toEqual({
         contradicted: 2,
         retired_all: 1,
-        excluded_by_policy: 2,
-        excepted: 0,
+        excepted: 2,
       });
     });
 
@@ -366,8 +365,7 @@ describe("Organization vulnerability list (e2e)", () => {
       expect(response.hidden_counts).toEqual({
         contradicted: 1,
         retired_all: 1,
-        excluded_by_policy: 1,
-        excepted: 0,
+        excepted: 1,
       });
     });
 
