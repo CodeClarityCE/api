@@ -326,6 +326,7 @@ describe("Organization vulnerability list (e2e)", () => {
         contradicted: 2,
         retired_all: 1,
         excluded_by_policy: 2,
+        excepted: 0,
       });
       expect(response.severity_counts).toMatchObject({ CRITICAL: 1, HIGH: 0 });
     });
@@ -352,6 +353,7 @@ describe("Organization vulnerability list (e2e)", () => {
         contradicted: 2,
         retired_all: 1,
         excluded_by_policy: 2,
+        excepted: 0,
       });
     });
 
@@ -365,6 +367,7 @@ describe("Organization vulnerability list (e2e)", () => {
         contradicted: 1,
         retired_all: 1,
         excluded_by_policy: 1,
+        excepted: 0,
       });
     });
 
