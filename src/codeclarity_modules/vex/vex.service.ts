@@ -8,11 +8,13 @@ import { MemberRole } from "src/base_modules/organizations/memberships/orgMember
 import { MembershipsRepository } from "src/base_modules/shared/repositories";
 import { exceptionMatchesSql } from "src/codeclarity_modules/exceptions/exception-match";
 import { RemediationsService } from "src/codeclarity_modules/remediations/remediations.service";
+import { SBOMService } from "src/codeclarity_modules/results/sbom/sbom.service";
 import { currentAnalysesSql } from "src/codeclarity_modules/vulnerability_instances/current-analysis";
 import { ListHiddenReason } from "src/codeclarity_modules/vulnerability_instances/organization-vulnerabilities.types";
 import { shownSql } from "src/codeclarity_modules/vulnerability_instances/organization-vulnerability-filters";
 import { EntityNotFound } from "src/types/error.types";
 
+import type { CycloneDxDependency } from "./cyclonedx";
 import { VexAnalysisNotAvailable } from "./vex.errors";
 import type { VexSubject } from "./vex.types";
 import { type VexInstanceRow, vexStatements } from "./vex-statements";
@@ -40,7 +42,13 @@ export class VexService {
     @InjectDataSource("codeclarity") private readonly dataSource: DataSource,
     private readonly membershipsRepository: MembershipsRepository,
     private readonly remediations: RemediationsService,
+    private readonly sbom: SBOMService,
   ) {}
+
+  /** The SBOM dependencies of every workspace of a subject's analysis, as the CLI reads them. */
+  async dependencies(subject: VexSubject): Promise<CycloneDxDependency[]> {
+    return this.sbom.analysisDependencies(subject.analysis_id);
+  }
 
   /**
    * The statements of the project's analysis `analysisId`, or of its current

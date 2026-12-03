@@ -9,6 +9,7 @@ import type {
 /** The VEX document formats the API writes. */
 export enum VexFormat {
   OpenVex = "openvex",
+  CycloneDx = "cyclonedx",
 }
 
 /** The exception a statement states. */

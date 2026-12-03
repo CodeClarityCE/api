@@ -1,3 +1,4 @@
+import Ajv from "ajv";
 import Ajv2020 from "ajv/dist/2020";
 import addFormats from "ajv-formats";
 import { readFileSync } from "fs";
@@ -7,6 +8,7 @@ import { DataSource } from "typeorm";
 import { MemberRole } from "../../src/base_modules/organizations/memberships/orgMembership.types";
 import { VexClock } from "../../src/codeclarity_modules/vex/vex-clock";
 import { testHelper, type TestUser } from "../utils/integration-test-helper";
+import { KnowledgePackageFixtures } from "../utils/knowledge-package-fixtures";
 import {
   createRunDatabase,
   dropRunDatabase,
@@ -24,6 +26,43 @@ const OPENVEX_SCHEMA = JSON.parse(
 const EXPECTED_OPENVEX: unknown = JSON.parse(
   readFileSync(join(__dirname, "fixtures/vex/openvex-expected.json"), "utf8"),
 );
+const EXPECTED_CYCLONEDX: unknown = JSON.parse(
+  readFileSync(join(__dirname, "fixtures/vex/cyclonedx-expected.json"), "utf8"),
+);
+// CycloneDX/specification's schema directory at 1.6.1 (8a27bfd), with the two schemas it references.
+const CYCLONEDX_SCHEMAS = [
+  readFileSync(
+    join(__dirname, "fixtures/vex/cyclonedx/spdx.schema.json"),
+    "utf8",
+  ),
+  readFileSync(
+    join(__dirname, "fixtures/vex/cyclonedx/jsf-0.82.schema.json"),
+    "utf8",
+  ),
+  readFileSync(
+    join(__dirname, "fixtures/vex/cyclonedx/bom-1.6.schema.json"),
+    "utf8",
+  ),
+].map((text) => JSON.parse(text) as object);
+
+/** The analysis the CLI's fake API also serves (backend cmd/testdata/cyclonedx-components.json). */
+interface ComponentsFixture {
+  packages: { name: string; version: string; license: string }[];
+  workspaces: Record<
+    string,
+    Parameters<
+      VulnerabilityInstanceFixtures["analysis"]
+    >[0]["workspaces"][string]
+  >;
+  sbom: Record<string, Record<string, string>[]>;
+  components: object[];
+}
+const COMPONENTS_FIXTURE = JSON.parse(
+  readFileSync(
+    join(__dirname, "fixtures/vex/cyclonedx-components.json"),
+    "utf8",
+  ),
+) as ComponentsFixture;
 
 const GENERATED_AT = new Date("2030-01-01T00:00:00.000Z");
 const COMMIT = "0123456789abcdef0123456789abcdef01234567";
@@ -62,6 +101,16 @@ interface OpenVexStatement {
 interface OpenVexDocument {
   "@id": string;
   statements: OpenVexStatement[];
+}
+
+interface CycloneDxDocument {
+  serialNumber: string;
+  components: { "bom-ref": string }[];
+  vulnerabilities: {
+    id: string;
+    analysis: object;
+    affects: { ref: string }[];
+  }[];
 }
 
 describe("VEX export (e2e)", () => {
@@ -111,12 +160,23 @@ describe("VEX export (e2e)", () => {
 
   const db = () => testHelper.getDataSource();
 
-  const vex = (projectId: string, query = "", secret = admin.accessToken) =>
+  const vex = (
+    projectId: string,
+    query = "",
+    secret = admin.accessToken,
+    format = "openvex",
+  ) =>
     testHelper.makeAuthenticatedRequest(
       "GET",
-      `/org/${admin.organization.id}/projects/${projectId}/vex?format=openvex${query}`,
+      `/org/${admin.organization.id}/projects/${projectId}/vex?format=${format}${query}`,
       secret,
     );
+
+  const bom = async (projectId: string): Promise<CycloneDxDocument> => {
+    const response = await vex(projectId, "", admin.accessToken, "cyclonedx");
+    expect(response.statusCode).toBe(200);
+    return response.json() as CycloneDxDocument;
+  };
 
   const document = async (
     projectId: string,
@@ -293,6 +353,151 @@ describe("VEX export (e2e)", () => {
 
     expect(validate.errors ?? []).toEqual([]);
     expect(valid).toBe(true);
+  });
+
+  it("states every shown and excepted instance of the current analysis as the checked-in CycloneDX document", async () => {
+    const { projectId } = await seedShop();
+
+    const response = await vex(projectId, "", admin.accessToken, "cyclonedx");
+
+    expect(response.statusCode).toBe(200);
+    expect(response.headers["content-type"]).toBe(
+      "application/vnd.cyclonedx+json; version=1.6; charset=utf-8",
+    );
+    expect(response.headers["content-disposition"]).toBe(
+      'attachment; filename="shop.cyclonedx.json"',
+    );
+    expect(response.json()).toEqual(EXPECTED_CYCLONEDX);
+  });
+
+  it("maps each exception kind and justification to CycloneDX analysis as the spec's table says", async () => {
+    const { projectId } = await seedShop();
+
+    const doc = await bom(projectId);
+
+    const analysis = (id: string) =>
+      doc.vulnerabilities.find((v) => v.id === id)?.analysis;
+    const fields = (id: string) => {
+      const { state, justification, response } = analysis(id) as Record<
+        string,
+        unknown
+      >;
+      return { state, justification, response };
+    };
+    expect(fields("CVE-2099-7001")).toEqual({
+      state: "exploitable",
+      justification: undefined,
+      response: ["update"],
+    });
+    expect(fields("CVE-2099-7002")).toEqual({
+      state: "exploitable",
+      justification: undefined,
+      response: undefined,
+    });
+    expect(fields("CVE-2099-7003")).toMatchObject({
+      state: "not_affected",
+      justification: "code_not_present",
+    });
+    expect(fields("CVE-2099-7004")).toMatchObject({
+      state: "not_affected",
+      justification: "code_not_present",
+    });
+    expect(fields("CVE-2099-7005")).toMatchObject({
+      state: "not_affected",
+      justification: "code_not_reachable",
+    });
+    expect(fields("CVE-2099-7006")).toMatchObject({
+      state: "not_affected",
+      justification: "requires_environment",
+    });
+    expect(fields("CVE-2099-7007")).toMatchObject({
+      state: "not_affected",
+      justification: "protected_by_mitigating_control",
+    });
+    expect(fields("CVE-2099-7008")).toEqual({
+      state: "false_positive",
+      justification: undefined,
+      response: undefined,
+    });
+    expect(fields("CVE-2099-7009")).toEqual({
+      state: "exploitable",
+      justification: undefined,
+      response: ["will_not_fix"],
+    });
+    expect(analysis("CVE-2099-7008")).toMatchObject({
+      detail: "The advisory is about another pkg-f.",
+    });
+    expect(analysis("CVE-2099-7010")).toBeUndefined();
+  });
+
+  it("validates against the CycloneDX 1.6 schema, and every affects names a component of the BOM", async () => {
+    const { projectId } = await seedShop();
+    const ajv = new Ajv({ allErrors: true, strict: false });
+    addFormats(ajv);
+    const [spdx, jsf, bomSchema] = CYCLONEDX_SCHEMAS as [
+      object,
+      object,
+      object,
+    ];
+    ajv.addSchema(spdx);
+    ajv.addSchema(jsf);
+    const validate = ajv.compile(bomSchema);
+
+    const doc = await bom(projectId);
+    const valid = validate(doc);
+
+    expect(validate.errors ?? []).toEqual([]);
+    expect(valid).toBe(true);
+    const refs = new Set(doc.components.map((c) => c["bom-ref"]));
+    const affects = doc.vulnerabilities.flatMap((v) =>
+      v.affects.map((a) => a.ref),
+    );
+    expect(affects.length).toBeGreaterThan(0);
+    expect(affects.filter((ref) => !refs.has(ref))).toEqual([]);
+  });
+
+  // The CLI's test of its cyclonedx SBOM serves the same fixture's `sbom` and expects the same components.
+  it("names the components the CLI's CycloneDX SBOM names for the same analysis", async () => {
+    const packages = new KnowledgePackageFixtures(knowledge);
+    await packages.clear();
+    for (const p of COMPONENTS_FIXTURE.packages) {
+      await packages.publish({
+        name: p.name,
+        license: p.license,
+        versions: { [p.version]: "1 day" },
+      });
+    }
+    const projectId = await seed.project("fixture");
+    const analysisId = await seed.analysis({
+      projectId,
+      workspaces: COMPONENTS_FIXTURE.workspaces,
+    });
+    await seed.store();
+
+    const served: Record<string, Record<string, string>[]> = {};
+    for (const workspace of Object.keys(COMPONENTS_FIXTURE.sbom)) {
+      const response = await testHelper.makeAuthenticatedRequest(
+        "GET",
+        `/org/${admin.organization.id}/projects/${projectId}/analysis/${analysisId}/sbom?workspace=${encodeURIComponent(workspace)}&entries_per_page=100`,
+        admin.accessToken,
+      );
+      expect(response.statusCode).toBe(200);
+      served[workspace] = (
+        response.json() as { data: Record<string, string>[] }
+      ).data
+        .map(({ name, version, purl, license }) => ({
+          name: name!,
+          version: version!,
+          purl: purl!,
+          ...(license ? { license } : {}),
+        }))
+        .sort((a, b) => (a.purl < b.purl ? -1 : 1));
+    }
+    const doc = await bom(projectId);
+    await packages.clear();
+
+    expect(served).toEqual(COMPONENTS_FIXTURE.sbom);
+    expect(doc.components).toEqual(COMPONENTS_FIXTURE.components);
   });
 
   it("names an uploaded project by its CodeClarity urn", async () => {

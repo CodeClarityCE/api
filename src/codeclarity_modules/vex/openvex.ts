@@ -6,7 +6,7 @@ import {
 } from "src/codeclarity_modules/exceptions/exception.types";
 
 import type { VexStatement, VexSubject } from "./vex.types";
-import { remediationAction } from "./vex-statements";
+import { acceptedRiskAction, remediationAction } from "./vex-statements";
 
 /** One OpenVEX 0.2.0 statement. */
 interface OpenVexStatement {
@@ -29,8 +29,6 @@ export interface OpenVexDocument {
   tooling: string;
   statements: OpenVexStatement[];
 }
-
-const day = (date: Date): string => date.toISOString().slice(0, 10);
 
 // Status, justification and texts of one statement, per the spec's mapping table.
 function statusOf(
@@ -65,9 +63,7 @@ function statusOf(
   // An accepted risk is affected, and says until when it is accepted.
   return {
     status: "affected",
-    action_statement: exception.expires_on
-      ? `Risk accepted until ${day(exception.expires_on)}: ${exception.statement}`
-      : `Risk accepted: ${exception.statement}`,
+    action_statement: acceptedRiskAction(exception),
     impact_statement: exception.statement,
   };
 }

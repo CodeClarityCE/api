@@ -21,11 +21,14 @@ import {
   NotAuthorized,
 } from "src/types/error.types";
 
+import { toCycloneDx } from "./cyclonedx";
 import { toOpenVex } from "./openvex";
 import { VexAnalysisNotAvailable } from "./vex.errors";
 import { VexService } from "./vex.service";
 import { VexFormat } from "./vex.types";
 import { VexClock } from "./vex-clock";
+
+const CYCLONEDX_TYPE = "application/vnd.cyclonedx+json; version=1.6";
 
 @ApiTags("VEX")
 @Controller("/org/:org_id/projects/:project_id/vex")
@@ -44,7 +47,7 @@ export class VexController {
   })
   @ApiQuery({ name: "format", enum: VexFormat })
   @ApiQuery({ name: "analysis_id", required: false })
-  @ApiProduces("application/json")
+  @ApiProduces("application/json", CYCLONEDX_TYPE)
   @ApiErrorDecorator({ statusCode: 401, errors: [NotAuthenticated] })
   @ApiErrorDecorator({ statusCode: 403, errors: [NotAuthorized] })
   @ApiErrorDecorator({ statusCode: 404, errors: [EntityNotFound] })
@@ -67,6 +70,10 @@ export class VexController {
       user,
       at,
     );
+    const document =
+      format === VexFormat.CycloneDx
+        ? toCycloneDx(subject, await this.service.dependencies(subject), at)
+        : toOpenVex(subject, at);
     const name = subject.project_name.replace(/[^A-Za-z0-9._-]/g, "_");
     await reply
       .header(
@@ -74,7 +81,10 @@ export class VexController {
         `attachment; filename="${name}.${format}.json"`,
       )
       // A literal content type so the body is never served as HTML.
-      .header("content-type", "application/json; charset=utf-8")
-      .send(JSON.stringify(toOpenVex(subject, at)));
+      .header(
+        "content-type",
+        `${format === VexFormat.CycloneDx ? CYCLONEDX_TYPE : "application/json"}; charset=utf-8`,
+      )
+      .send(JSON.stringify(document));
   }
 }
