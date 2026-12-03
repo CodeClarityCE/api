@@ -60,6 +60,7 @@ import { TicketsService } from "./tickets.service";
   exports: [
     TicketsService,
     RemediationTicketsService,
+    TicketInstanceSync, // For exceptions, which change what tickets track
     TicketIntegrationService,
   ],
 })
