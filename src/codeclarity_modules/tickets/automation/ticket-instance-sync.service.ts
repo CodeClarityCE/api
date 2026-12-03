@@ -1,12 +1,20 @@
 import { Injectable, OnModuleInit } from "@nestjs/common";
-import type { EntityManager } from "typeorm";
+import { InjectDataSource } from "@nestjs/typeorm";
+import type { DataSource, EntityManager } from "typeorm";
 import type { QueryDeepPartialEntity } from "typeorm/query-builder/QueryPartialEntity";
 
+import { INSTANCE_EXCEPTION_SQL } from "src/codeclarity_modules/exceptions/exception-match";
 import type { Remediation } from "src/codeclarity_modules/remediations/remediation.types";
 import { RemediationsService } from "src/codeclarity_modules/remediations/remediations.service";
 import { currentAnalysesSql } from "src/codeclarity_modules/vulnerability_instances/current-analysis";
-import { severityRank } from "src/codeclarity_modules/vulnerability_instances/organization-vulnerabilities.types";
-import { shownSql } from "src/codeclarity_modules/vulnerability_instances/organization-vulnerability-filters";
+import {
+  ListHiddenReason,
+  severityRank,
+} from "src/codeclarity_modules/vulnerability_instances/organization-vulnerabilities.types";
+import {
+  hiddenSql,
+  shownSql,
+} from "src/codeclarity_modules/vulnerability_instances/organization-vulnerability-filters";
 import type { TopLevelDependency } from "src/codeclarity_modules/vulnerability_instances/top-level-paths";
 import {
   type StoredAnalysis,
@@ -34,6 +42,24 @@ interface OpenTicket {
   // False when the analysis is older than what the ticket was created from.
   follows: boolean;
 }
+
+// Events that change a ticket's status; the newest group says how it was last resolved.
+const STATUS_EVENTS = [
+  TicketEventType.STATUS_CHANGED,
+  TicketEventType.RESOLVED,
+  TicketEventType.REOPENED,
+  TicketEventType.SYNCED_FROM_EXTERNAL,
+  TicketEventType.EXCEPTED,
+]
+  .map((type) => `'${type}'`)
+  .join(", ");
+
+// Condition on ticket `t` holding when its latest resolution was by exception.
+const RESOLVED_BY_EXCEPTION_SQL = `t.status = '${TicketStatus.RESOLVED}' AND EXISTS (
+  SELECT 1 FROM ticket_event x
+  WHERE x."ticketId" = t.id AND x.event_type = '${TicketEventType.EXCEPTED}'
+    AND x.created_on = (SELECT max(y.created_on) FROM ticket_event y
+                        WHERE y."ticketId" = t.id AND y.event_type IN (${STATUS_EVENTS})))`;
 
 // One shown instance of the current analysis.
 interface CurrentInstance {
@@ -78,7 +104,10 @@ const snapshotOf = (
   top_level_dependencies: i.top_level_dependencies,
 });
 
-/** Keeps open tickets' instances in step with the current analysis (ADR 0016) and auto-resolves emptied ones when enabled. */
+/**
+ * Keeps open tickets' instances in step with the current analysis (ADR 0016), auto-resolves emptied ones when
+ * enabled, and reopens tickets resolved by exception once an instance they tracked is shown again.
+ */
 @Injectable()
 export class TicketInstanceSync implements OnModuleInit {
   private readonly logger = CodeClarityLogger.forService("TicketInstanceSync");
@@ -86,12 +115,58 @@ export class TicketInstanceSync implements OnModuleInit {
   constructor(
     private readonly writer: VulnerabilityInstanceWriter,
     private readonly remediations: RemediationsService,
+    @InjectDataSource("codeclarity") private readonly dataSource: DataSource,
   ) {}
 
   onModuleInit(): void {
     this.writer.onInstancesStored((analysis, manager) =>
       this.sync(analysis, manager),
     );
+  }
+
+  /**
+   * Syncs the current analysis of each project in scope, all of the organization's when
+   * projectId is null, in one transaction per project. Call it after exceptions change.
+   */
+  async syncCurrentAnalyses(
+    organizationId: string,
+    projectId: string | null,
+  ): Promise<void> {
+    const current: { id: string; projectId: string; branch: string }[] =
+      await this.dataSource.query(
+        `SELECT c.id, c."projectId", a.branch
+         FROM (${currentAnalysesSql("$1")}) c
+         JOIN analysis a ON a.id = c.id
+         WHERE $2::uuid IS NULL OR c."projectId" = $2::uuid`,
+        [organizationId, projectId],
+      );
+    for (const analysis of current) {
+      try {
+        await this.dataSource.transaction((manager) =>
+          this.sync(
+            {
+              analysisId: analysis.id,
+              projectId: analysis.projectId,
+              organizationId,
+              ref: analysis.branch,
+              hasResults: true,
+            },
+            manager,
+          ),
+        );
+      } catch (error) {
+        // The next analysis of the project syncs its tickets again.
+        this.logger.error(
+          "Could not sync tickets with exceptions",
+          error as Error,
+          {
+            organizationId,
+            projectId: analysis.projectId,
+            analysisId: analysis.id,
+          },
+        );
+      }
+    }
   }
 
   /** Updates the open tickets of the analysis's project when it is now their current analysis. */
@@ -112,7 +187,8 @@ export class TicketInstanceSync implements OnModuleInit {
        FROM ticket t
        JOIN analysis a ON a.id = $2
        LEFT JOIN analysis s ON s.id = t."sourceAnalysisId"
-       WHERE t."projectId" = $1 AND t.status = ANY($3)`,
+       WHERE t."projectId" = $1
+         AND (t.status = ANY($3) OR (${RESOLVED_BY_EXCEPTION_SQL}))`,
       [projectId, analysisId, OPEN_TICKET_STATUSES],
     );
     const following = tickets.filter((t) => t.follows);
@@ -126,6 +202,21 @@ export class TicketInstanceSync implements OnModuleInit {
        FROM vulnerability_instance i
        WHERE i."analysisId" = $1 AND ${shownSql({})}`,
       [analysisId],
+    );
+    // Instances hidden only by an exception, with the newest matching one.
+    const exceptedRows: (Parameters<typeof keyOf>[0] & {
+      exception_id: string;
+    })[] = await manager.query(
+      `SELECT i.workspace, i.vulnerability_id, i.package, i.installed_version,
+              ${INSTANCE_EXCEPTION_SQL}->>'id' AS exception_id
+       FROM vulnerability_instance i
+       WHERE i."analysisId" = $1
+         AND ${shownSql({ show: [ListHiddenReason.Excepted] })}
+         AND ${hiddenSql(ListHiddenReason.Excepted)}`,
+      [analysisId],
+    );
+    const excepted = new Map(
+      exceptedRows.map((row) => [keyOf(row), row.exception_id]),
     );
     const planned = following.some((t) => t.remediation_kind)
       ? await this.remediations.forProject(organizationId, projectId, manager)
@@ -156,16 +247,32 @@ export class TicketInstanceSync implements OnModuleInit {
             [i.vulnerability_id, i.analysis_vulnerability_id, ...i.aliases]
               .map((id) => id.toUpperCase())
               .includes(ticket.vulnerability_id.toUpperCase());
-      const active = await this.syncTicket(
+      if (ticket.status === TicketStatus.RESOLVED) {
+        // Resolved by exception: reopens once an instance it tracked is shown again.
+        const tracked = new Set(
+          (
+            await manager
+              .getRepository(TicketVulnerabilityOccurrence)
+              .find({ where: { ticket: { id: ticket.id } } })
+          ).map(keyOf),
+        );
+        if (!instances.some((i) => resolves(i) && tracked.has(keyOf(i)))) {
+          continue;
+        }
+        await this.reopen(manager, ticket, analysisId);
+        ticket.status = TicketStatus.OPEN;
+      }
+      const { active, exceptionIds } = await this.syncTicket(
         manager,
         ticket,
         analysisId,
         instances,
+        excepted,
         resolves,
         remediation,
       );
       if (active === 0 && org?.auto_resolve_tickets) {
-        await this.resolve(manager, ticket, analysisId);
+        await this.resolve(manager, ticket, analysisId, exceptionIds);
         resolved++;
       }
     }
@@ -179,15 +286,16 @@ export class TicketInstanceSync implements OnModuleInit {
     }
   }
 
-  // Follows the current instances and returns how many are still active.
+  // Follows the current instances; returns how many are still active and the exceptions hiding the others.
   private async syncTicket(
     manager: EntityManager,
     ticket: OpenTicket,
     analysisId: string,
     instances: CurrentInstance[],
+    excepted: Map<string, string>,
     resolves: (i: CurrentInstance) => boolean,
     remediation: Remediation | null,
-  ): Promise<number> {
+  ): Promise<{ active: number; exceptionIds: string[] }> {
     const occurrences = manager.getRepository(TicketVulnerabilityOccurrence);
     const existing = await occurrences.find({
       where: { ticket: { id: ticket.id } },
@@ -212,10 +320,12 @@ export class TicketInstanceSync implements OnModuleInit {
         active.push(instance);
       } else if (o.is_active) {
         await occurrences.update(o.id, { is_active: false, resolved_on: now });
+        const exceptionId = excepted.get(key);
         events.push({
           vulnerability_id: o.vulnerability_id,
           analysis_id: analysisId,
           source: "automation",
+          ...(exceptionId ? { exception_id: exceptionId } : {}),
         });
       }
     }
@@ -265,7 +375,13 @@ export class TicketInstanceSync implements OnModuleInit {
       now,
     );
     await this.updateTicket(manager, ticket, active, remediation, now);
-    return active.length;
+    const exceptionIds = [...byKey.keys()]
+      .map((key) => excepted.get(key))
+      .filter((id): id is string => id !== undefined);
+    return {
+      active: active.length,
+      exceptionIds: [...new Set(exceptionIds)].sort(),
+    };
   }
 
   // The remediation's current target and command, and the worst active severity; title and assignee stay.
@@ -307,6 +423,7 @@ export class TicketInstanceSync implements OnModuleInit {
     manager: EntityManager,
     ticket: OpenTicket,
     analysisId: string,
+    exceptionIds: string[],
   ): Promise<void> {
     const now = new Date();
     await manager.getRepository(Ticket).update(ticket.id, {
@@ -333,6 +450,56 @@ export class TicketInstanceSync implements OnModuleInit {
           analysis_id: analysisId,
         },
       ],
+      now,
+    );
+    // Names the exceptions, so the ticket reopens when they end.
+    if (exceptionIds.length > 0) {
+      await this.saveEvents(
+        manager,
+        ticket.id,
+        TicketEventType.EXCEPTED,
+        [
+          {
+            source: "automation",
+            analysis_id: analysisId,
+            exception_ids: exceptionIds,
+          },
+        ],
+        now,
+      );
+    }
+  }
+
+  private async reopen(
+    manager: EntityManager,
+    ticket: OpenTicket,
+    analysisId: string,
+  ): Promise<void> {
+    const now = new Date();
+    await manager.getRepository(Ticket).update(ticket.id, {
+      status: TicketStatus.OPEN,
+      resolved_on: () => "NULL",
+      updated_on: now,
+    });
+    await this.saveEvents(
+      manager,
+      ticket.id,
+      TicketEventType.STATUS_CHANGED,
+      [
+        {
+          old_status: TicketStatus.RESOLVED,
+          new_status: TicketStatus.OPEN,
+          source: "automation",
+          analysis_id: analysisId,
+        },
+      ],
+      now,
+    );
+    await this.saveEvents(
+      manager,
+      ticket.id,
+      TicketEventType.REOPENED,
+      [{ source: "automation", analysis_id: analysisId }],
       now,
     );
   }

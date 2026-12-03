@@ -63,7 +63,16 @@ function rangesOf(
     .flatMap((a) => a.ranges);
 }
 
-/** Remediations of the projects' current analyses, derived on each call; callers check access. */
+const INSTANCE_COLUMNS = `i.id, i."projectId" AS project_id, i."analysisId" AS analysis_id,
+  i.vulnerability_id, i.analysis_vulnerability_id, i.package,
+  i.ecosystem, i.installed_version, i.workspace, i.prod,
+  i.severity_class, i.severity_score, i.known_exploited,
+  i.aliases, i.fixed_version, i.smallest_fix,
+  i.package_manager, i.top_level_dependencies`;
+
+const INSTANCE_ORDER = `i."projectId", i.workspace, i.package, i.installed_version, i.vulnerability_id`;
+
+/** Remediations of the projects' current analyses, or of one named analysis, derived on each call; callers check access. */
 @Injectable()
 export class RemediationsService {
   constructor(
@@ -85,19 +94,33 @@ export class RemediationsService {
     };
     const filters = projectIds ? { project: projectIds } : {};
     const rows: InstanceRow[] = await (manager ?? this.dataSource).query(
-      `SELECT i.id, i."projectId" AS project_id, i."analysisId" AS analysis_id,
-              i.vulnerability_id, i.analysis_vulnerability_id, i.package,
-              i.ecosystem, i.installed_version, i.workspace, i.prod,
-              i.severity_class, i.severity_score, i.known_exploited,
-              i.aliases, i.fixed_version, i.smallest_fix,
-              i.package_manager, i.top_level_dependencies
+      `SELECT ${INSTANCE_COLUMNS}
        FROM (${matchingInstancesSql("$1", filters, bind)}) i
        WHERE ${shownSql({})}
-       ORDER BY i."projectId", i.workspace, i.package, i.installed_version,
-                i.vulnerability_id`,
+       ORDER BY ${INSTANCE_ORDER}`,
       params,
     );
+    return this.plan(rows);
+  }
 
+  /** The remediations of one analysis of the organization, current or not; null when it has no shown instances. */
+  async forAnalysis(
+    orgId: string,
+    analysisId: string,
+  ): Promise<ProjectRemediations | null> {
+    const rows: InstanceRow[] = await this.dataSource.query(
+      `SELECT ${INSTANCE_COLUMNS}
+       FROM vulnerability_instance i
+       WHERE i."organizationId" = $1 AND i."analysisId" = $2 AND ${shownSql({})}
+       ORDER BY ${INSTANCE_ORDER}`,
+      [orgId, analysisId],
+    );
+    const [project] = await this.plan(rows);
+    return project ?? null;
+  }
+
+  // Plans each project's rows, which come from one analysis per project.
+  private async plan(rows: InstanceRow[]): Promise<ProjectRemediations[]> {
     const affected = await this.affectedOf(rows);
     const projects = new Map<string, InstanceRow[]>();
     for (const row of rows) {
