@@ -14,6 +14,7 @@ import { EntityNotFound, ValidationFailed } from "src/types/error.types";
 import type { TypedPaginatedData } from "src/types/pagination.types";
 import { paginatedData } from "src/utils/pagination";
 
+import { TicketInstanceSync } from "../tickets/automation/ticket-instance-sync.service";
 import { currentAnalysesSql } from "../vulnerability_instances/current-analysis";
 
 import {
@@ -116,6 +117,7 @@ export class ExceptionsService {
     private readonly membershipsRepository: MembershipsRepository,
     private readonly projectsRepository: ProjectsRepository,
     private readonly organizationLogger: OrganizationLoggerService,
+    private readonly ticketSync: TicketInstanceSync,
     @InjectDataSource("codeclarity") private readonly dataSource: DataSource,
   ) {}
 
@@ -213,6 +215,7 @@ export class ExceptionsService {
       orgId,
       user.userId,
     );
+    await this.ticketSync.syncCurrentAnalyses(orgId, body.project_id);
     return exception.id;
   }
 
@@ -240,6 +243,10 @@ export class ExceptionsService {
       `The User revoked the exception recording ${describe(exception)}.`,
       orgId,
       user.userId,
+    );
+    await this.ticketSync.syncCurrentAnalyses(
+      orgId,
+      exception.project?.id ?? null,
     );
   }
 
@@ -306,6 +313,10 @@ export class ExceptionsService {
       `The User edited the exception recording ${describe(exception)}: ${described.join(", ")}.`,
       orgId,
       user.userId,
+    );
+    await this.ticketSync.syncCurrentAnalyses(
+      orgId,
+      exception.project?.id ?? null,
     );
   }
 
