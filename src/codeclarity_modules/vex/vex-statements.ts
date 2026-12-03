@@ -120,3 +120,12 @@ export function remediationAction(statement: VexStatement): string {
     .sort(compare);
   return actions.length > 0 ? actions.join("; ") : "No fix available";
 }
+
+/** What an accepted risk states as its action: until when the risk is accepted, and why. */
+export function acceptedRiskAction(
+  exception: NonNullable<VexStatement["exception"]>,
+): string {
+  return exception.expires_on
+    ? `Risk accepted until ${exception.expires_on.toISOString().slice(0, 10)}: ${exception.statement}`
+    : `Risk accepted: ${exception.statement}`;
+}
