@@ -35,6 +35,7 @@ import { AnalysisResultsService } from "../results.service";
 
 import { GraphDependency, GraphTraversalUtils } from "./sbom_graph.types";
 import { filter } from "./utils/filter";
+import { packageUrl } from "./utils/package-url";
 import { sort } from "./utils/sort";
 
 // A repeated query key arrives as an array; answer 400 instead of coercing it.
@@ -92,27 +93,6 @@ function getLanguageFromEcosystem(ecosystem: string | undefined): string {
   if (ecosystem === "packagist") return "php";
   if (ecosystem === "pypi") return "python";
   return "javascript";
-}
-
-const PURL_TYPES: Record<string, string> = {
-  npm: "npm",
-  packagist: "composer",
-  pypi: "pypi",
-  cargo: "cargo",
-};
-
-/** The package URL of a dependency, e.g. pkg:npm/%40vue/shared@3.5.0 */
-function packageUrl(
-  name: string,
-  version: string,
-  ecosystem: string | undefined,
-): string {
-  const type = PURL_TYPES[ecosystem ?? "npm"] ?? "generic";
-  const path = (type === "pypi" ? name.toLowerCase().replace(/_/g, "-") : name)
-    .split("/")
-    .map(encodeURIComponent)
-    .join("/");
-  return `pkg:${type}/${path}@${encodeURIComponent(version)}`;
 }
 
 @Injectable()
@@ -262,7 +242,48 @@ export class SBOMService {
         )
       : mergedSbom;
 
-    const workspaceData = sbom.workspaces[workspace]!;
+    const dependenciesArray = await this.usedDependencies(
+      sbom.workspaces[workspace]!,
+    );
+
+    // Filter, sort and paginate the dependencies list
+    const [filtered, filterCount] = filter(
+      dependenciesArray,
+      search_key,
+      active_filters,
+    );
+    const sorted = sort(filtered, sort_by, sort_direction);
+
+    const paginated = paginate<SbomDependency>(
+      sorted,
+      dependenciesArray.length,
+      { currentPage: page, entriesPerPage: entries_per_page },
+      { maxEntriesPerPage: 100, defaultEntriesPerPage: 20 },
+    );
+
+    paginated.filter_count = filterCount;
+
+    return paginated;
+  }
+
+  /**
+   * Every workspace's used dependencies of the analysis, unpaginated, as the
+   * SBOM route serves them. The caller checks access.
+   */
+  async analysisDependencies(analysisId: string): Promise<SbomDependency[]> {
+    const { mergedSbom } =
+      await this.sbomUtilsService.getMergedSbomResults(analysisId);
+    const dependencies: SbomDependency[] = [];
+    for (const workspaceData of Object.values(mergedSbom.workspaces)) {
+      dependencies.push(...(await this.usedDependencies(workspaceData)));
+    }
+    return dependencies;
+  }
+
+  // The workspace's dev and prod dependencies, with their package URL and licence.
+  private async usedDependencies(
+    workspaceData: WorkSpaceData,
+  ): Promise<SbomDependency[]> {
     const dependenciesArray: SbomDependency[] = [];
 
     for (const [dep_key, dep] of Object.entries(workspaceData.dependencies)) {
@@ -310,24 +331,7 @@ export class SBOMService {
       }
     }
 
-    // Filter, sort and paginate the dependencies list
-    const [filtered, filterCount] = filter(
-      dependenciesArray,
-      search_key,
-      active_filters,
-    );
-    const sorted = sort(filtered, sort_by, sort_direction);
-
-    const paginated = paginate<SbomDependency>(
-      sorted,
-      dependenciesArray.length,
-      { currentPage: page, entriesPerPage: entries_per_page },
-      { maxEntriesPerPage: 100, defaultEntriesPerPage: 20 },
-    );
-
-    paginated.filter_count = filterCount;
-
-    return paginated;
+    return dependenciesArray;
   }
 
   async getStatus(

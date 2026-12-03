@@ -68,14 +68,9 @@ describe("Policy Entity", () => {
     expect(policy.created_on).toEqual(testData.created_on);
   });
 
-  it("should handle different policy types", () => {
-    // Test LICENSE_POLICY
+  it("should handle the license policy type", () => {
     policy.policy_type = PolicyType.LICENSE_POLICY;
     expect(policy.policy_type).toBe(PolicyType.LICENSE_POLICY);
-
-    // Test VULNERABILITY_POLICY
-    policy.policy_type = PolicyType.VULNERABILITY_POLICY;
-    expect(policy.policy_type).toBe(PolicyType.VULNERABILITY_POLICY);
   });
 
   it("should handle content as string array", () => {
@@ -224,35 +219,17 @@ describe("PolicyFrontend Interface", () => {
       content: ["MIT"],
     };
 
-    const vulnerabilityPolicyFrontend: PolicyFrontend = {
-      id: "policy-2",
-      name: "Vulnerability Policy",
-      description: "Vulnerability policy",
-      policy_type: PolicyType.VULNERABILITY_POLICY,
-      default: false,
-      created_by: "user-2",
-      created_on: new Date(),
-      content: ["CVE-2021-23337"],
-    };
-
     expect(licensePolicyFrontend.policy_type).toBe(PolicyType.LICENSE_POLICY);
-    expect(vulnerabilityPolicyFrontend.policy_type).toBe(
-      PolicyType.VULNERABILITY_POLICY,
-    );
   });
 });
 
 describe("PolicyType Enum", () => {
   it("should have correct enum values", () => {
     expect(PolicyType.LICENSE_POLICY).toBe("LICENSE_POLICY");
-    expect(PolicyType.VULNERABILITY_POLICY).toBe("VULNERABILITY_POLICY");
   });
 
-  it("should have exactly two policy types", () => {
-    const policyTypes = Object.values(PolicyType);
-    expect(policyTypes).toHaveLength(2);
-    expect(policyTypes).toContain("LICENSE_POLICY");
-    expect(policyTypes).toContain("VULNERABILITY_POLICY");
+  it("has only the license policy type, vulnerability policies being retired", () => {
+    expect(Object.values(PolicyType)).toEqual(["LICENSE_POLICY"]);
   });
 });
 

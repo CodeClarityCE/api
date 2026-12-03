@@ -29,6 +29,7 @@ export enum TicketEventType {
   REOPENED = "REOPENED",
   COMMENT_ADDED = "COMMENT_ADDED",
   DUE_DATE_CHANGED = "DUE_DATE_CHANGED",
+  EXCEPTED = "EXCEPTED",
 }
 
 export interface TicketEventData {
@@ -47,6 +48,10 @@ export interface TicketEventData {
   old_due_date?: string | undefined;
   new_due_date?: string | undefined;
   source?: "manual" | "automation" | "sync" | undefined;
+  /** The exception that made an occurrence leave */
+  exception_id?: string | undefined;
+  /** The exceptions a ticket was resolved by */
+  exception_ids?: string[] | undefined;
   /** The remediation a ticket was created from */
   remediation?:
     | {

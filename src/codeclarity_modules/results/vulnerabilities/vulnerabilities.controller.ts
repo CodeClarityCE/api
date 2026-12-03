@@ -21,10 +21,12 @@ import { VulnerabilityService } from "./vulnerability.service";
 function hiddenFilters(
   show_contradicted?: string,
   show_retired?: string,
+  show_excepted?: string,
 ): HiddenFilters {
   return {
     show_contradicted: show_contradicted === "true",
     show_retired: show_retired === "true",
+    show_excepted: show_excepted === "true",
   };
 }
 
@@ -52,10 +54,9 @@ export class FindingsController {
     @Query("active_filters") active_filters?: string,
     @Query("search_key") search_key?: string,
     @Query("ecosystem_filter") ecosystem_filter?: string,
-    @Query("show_blacklisted", new DefaultValuePipe("false"))
-    show_blacklisted?: string,
     @Query("show_contradicted") show_contradicted?: string,
     @Query("show_retired") show_retired?: string,
+    @Query("show_excepted") show_excepted?: string,
   ): Promise<PaginatedResponse> {
     return await this.vulnerabilitiesService.getVulnerabilities(
       org_id,
@@ -70,8 +71,7 @@ export class FindingsController {
       active_filters,
       search_key,
       ecosystem_filter,
-      show_blacklisted === "true",
-      hiddenFilters(show_contradicted, show_retired),
+      hiddenFilters(show_contradicted, show_retired, show_excepted),
     );
   }
 
@@ -84,10 +84,9 @@ export class FindingsController {
     @AuthUser() user: AuthenticatedUser,
     @Query("workspace") workspace: string,
     @Query("ecosystem_filter") ecosystem_filter?: string,
-    @Query("show_blacklisted", new DefaultValuePipe("false"))
-    show_blacklisted?: string,
     @Query("show_contradicted") show_contradicted?: string,
     @Query("show_retired") show_retired?: string,
+    @Query("show_excepted") show_excepted?: string,
   ): Promise<Response> {
     return {
       data: await this.vulnerabilitiesService.getStats(
@@ -97,8 +96,7 @@ export class FindingsController {
         user,
         workspace,
         ecosystem_filter,
-        show_blacklisted === "true",
-        hiddenFilters(show_contradicted, show_retired),
+        hiddenFilters(show_contradicted, show_retired, show_excepted),
       ),
     };
   }

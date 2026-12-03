@@ -142,7 +142,6 @@ describe("Fix next (e2e)", () => {
     const web = await seed.project("web");
     await seed.analysis({
       projectId: api,
-      policyExcludes: ["CVE-2099-7522"],
       workspaces: {
         ".": {
           topLevel: [
@@ -169,7 +168,7 @@ describe("Fix next (e2e)", () => {
             finding("CVE-2099-7512", "express", "4.18.0", "4.21.2", 7.5),
             // High, prod; ties with debug and comes after it by name.
             finding("CVE-2099-7520", "qs", "6.5.2", "6.5.3", 7.5),
-            // Hidden and policy-excluded: neither raises qs.
+            // Hidden and excepted: neither raises qs.
             finding("CVE-2099-7521", "qs", "6.5.2", "6.5.3", 9.8, {
               verdicts: contradicted,
             }),
@@ -192,6 +191,7 @@ describe("Fix next (e2e)", () => {
       },
     });
     await seed.store();
+    await seed.exception(api, "CVE-2099-7522");
 
     const { statusCode, entries } = await fixNext();
     expect(statusCode).toBe(200);

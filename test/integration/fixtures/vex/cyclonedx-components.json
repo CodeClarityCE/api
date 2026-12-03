@@ -1,0 +1,139 @@
+{
+  "$comment": "One analysis seen from both sides: the API suite seeds `packages` and `workspaces` and checks its SBOM route serves `sbom`; the CLI's fake API serves `sbom`. Both must write `components`. Copied byte for byte to backend/cmd/testdata/cyclonedx-components.json (scripts/type-sync/pairs.txt).",
+  "packages": [
+    { "name": "@acme/ui", "version": "2.0.0", "license": "MIT" },
+    { "name": "dual", "version": "1.0.0", "license": "(MIT OR Apache-2.0)" },
+    { "name": "lodash", "version": "4.17.15", "license": "MIT" },
+    {
+      "name": "odd",
+      "version": "2.0.0",
+      "license": "SEE LICENSE IN LICENSE.md"
+    }
+  ],
+  "workspaces": {
+    ".": {
+      "topLevel": ["lodash@4.17.15", "@acme/ui@2.0.0", "dual@1.0.0"],
+      "devTopLevel": ["devtool@3.0.0"],
+      "devOnly": ["devtool"],
+      "findings": [
+        {
+          "id": "CVE-2099-8001",
+          "dependency": "lodash",
+          "version": "4.17.15",
+          "ranges": [{ "source": "OSV", "fixed": "4.17.21" }]
+        }
+      ]
+    },
+    "packages/web": {
+      "topLevel": ["lodash@4.17.15", "odd@2.0.0", "plain@1.0.0"],
+      "findings": [
+        {
+          "id": "CVE-2099-8001",
+          "dependency": "lodash",
+          "version": "4.17.15",
+          "ranges": [{ "source": "OSV", "fixed": "4.17.21" }]
+        },
+        {
+          "id": "CVE-2099-8002",
+          "dependency": "plain",
+          "version": "1.0.0",
+          "ranges": [{ "source": "OSV" }]
+        }
+      ]
+    }
+  },
+  "sbom": {
+    ".": [
+      {
+        "name": "@acme/ui",
+        "version": "2.0.0",
+        "purl": "pkg:npm/%40acme/ui@2.0.0",
+        "license": "MIT"
+      },
+      {
+        "name": "devtool",
+        "version": "3.0.0",
+        "purl": "pkg:npm/devtool@3.0.0"
+      },
+      {
+        "name": "dual",
+        "version": "1.0.0",
+        "purl": "pkg:npm/dual@1.0.0",
+        "license": "(MIT OR Apache-2.0)"
+      },
+      {
+        "name": "lodash",
+        "version": "4.17.15",
+        "purl": "pkg:npm/lodash@4.17.15",
+        "license": "MIT"
+      }
+    ],
+    "packages/web": [
+      {
+        "name": "lodash",
+        "version": "4.17.15",
+        "purl": "pkg:npm/lodash@4.17.15",
+        "license": "MIT"
+      },
+      {
+        "name": "odd",
+        "version": "2.0.0",
+        "purl": "pkg:npm/odd@2.0.0",
+        "license": "SEE LICENSE IN LICENSE.md"
+      },
+      {
+        "name": "plain",
+        "version": "1.0.0",
+        "purl": "pkg:npm/plain@1.0.0"
+      }
+    ]
+  },
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/%40acme/ui@2.0.0",
+      "name": "@acme/ui",
+      "version": "2.0.0",
+      "purl": "pkg:npm/%40acme/ui@2.0.0",
+      "licenses": [{ "expression": "MIT" }]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/devtool@3.0.0",
+      "name": "devtool",
+      "version": "3.0.0",
+      "purl": "pkg:npm/devtool@3.0.0"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/dual@1.0.0",
+      "name": "dual",
+      "version": "1.0.0",
+      "purl": "pkg:npm/dual@1.0.0",
+      "licenses": [{ "expression": "(MIT OR Apache-2.0)" }]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/lodash@4.17.15",
+      "name": "lodash",
+      "version": "4.17.15",
+      "purl": "pkg:npm/lodash@4.17.15",
+      "licenses": [{ "expression": "MIT" }]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/odd@2.0.0",
+      "name": "odd",
+      "version": "2.0.0",
+      "purl": "pkg:npm/odd@2.0.0",
+      "licenses": [{ "license": { "name": "SEE LICENSE IN LICENSE.md" } }]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/plain@1.0.0",
+      "name": "plain",
+      "version": "1.0.0",
+      "purl": "pkg:npm/plain@1.0.0"
+    }
+  ]
+}

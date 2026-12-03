@@ -300,7 +300,7 @@ describe("Project freshness (e2e)", () => {
       await seed.analysis({
         projectId: old,
         age: "20 days",
-        policyExcludes: ["CVE-2099-0200"],
+        config: { "vuln-finder": { mode: "strict" } },
         workspaces: clean,
       });
       await seed.analysis({

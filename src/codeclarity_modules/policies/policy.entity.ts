@@ -17,7 +17,6 @@ export const POLICY_ANALYSES_TABLE = "policy_analyses_analysis";
 
 export enum PolicyType {
   LICENSE_POLICY = "LICENSE_POLICY",
-  VULNERABILITY_POLICY = "VULNERABILITY_POLICY",
 }
 
 @Entity()

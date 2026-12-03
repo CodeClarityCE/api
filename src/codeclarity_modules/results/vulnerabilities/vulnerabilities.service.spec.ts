@@ -7,7 +7,7 @@ import { EPSSRepository } from "src/codeclarity_modules/knowledge/epss/epss.repo
 import { GCVERepository } from "src/codeclarity_modules/knowledge/gcve/gcve.repository";
 import { NVDRepository } from "src/codeclarity_modules/knowledge/nvd/nvd.repository";
 import { OSVRepository } from "src/codeclarity_modules/knowledge/osv/osv.repository";
-import { VulnerabilityPolicyService } from "src/codeclarity_modules/policies/vulnerability/vulnerability.service";
+import { FindingExceptions } from "src/codeclarity_modules/results/vulnerabilities/utils/finding-exceptions";
 import { UnknownWorkspace } from "src/types/error.types";
 
 import { AnalysisResultsService } from "../results.service";
@@ -166,8 +166,11 @@ describe("VulnerabilitiesService", () => {
     getVulnByCVEId: jest.fn().mockResolvedValue(null),
   };
 
-  const mockVulnerabilityPolicyService = {
-    getVulnerabilityPoliciesMap: jest.fn().mockResolvedValue(new Map()),
+  // No exceptions: every finding is kept.
+  const mockFindingExceptions = {
+    apply: jest.fn((_a: string, _w: string, findings: unknown[]) =>
+      Promise.resolve({ findings, excepted: 0 }),
+    ),
   };
 
   const mockAnalysesRepository = {
@@ -222,12 +225,12 @@ describe("VulnerabilitiesService", () => {
           useValue: mockGCVERepository,
         },
         {
-          provide: VulnerabilityPolicyService,
-          useValue: mockVulnerabilityPolicyService,
-        },
-        {
           provide: AnalysesRepository,
           useValue: mockAnalysesRepository,
+        },
+        {
+          provide: FindingExceptions,
+          useValue: mockFindingExceptions,
         },
       ],
     }).compile();
