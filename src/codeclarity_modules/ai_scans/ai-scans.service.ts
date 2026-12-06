@@ -30,11 +30,17 @@ import {
   AiScanCheckpoint,
   AiScanCheckpointView,
 } from "./ai-scan-checkpoint.entity";
+import { AiScanEndpoint } from "./ai-scan-endpoint.entity";
+import {
+  AiScanEndpointKind,
+  AiScanEndpointStatus,
+} from "./ai-scan-endpoint.types";
 import { AiScanFinding } from "./ai-scan-finding.entity";
 import { hiddenBehind } from "./ai-scan-finding-view";
 import { AiScanRecordFetcher } from "./ai-scan-record-fetcher";
 import { AiScanStepPublisher } from "./ai-scan-step-publisher";
 import {
+  AiScanEndpointUnavailable,
   AiScanNotActive,
   AiScanRecordDeleted,
   AiScansNotEnabled,
@@ -69,6 +75,17 @@ const JAVASCRIPT_SBOM_PLUGIN = "js-sbom";
 
 const STOPPED_BY_USER = "Stopped by a user.";
 
+/** Endpoint settings a scan freezes at start; the service runs the scan with them. */
+interface FrozenEndpoint {
+  id: string;
+  name: string;
+  kind: AiScanEndpointKind;
+  model: string;
+  baseUrl: string;
+  contextLength: number | null;
+  maxConcurrentScans: number;
+}
+
 @Injectable()
 export class AiScansService {
   private readonly logger = CodeClarityLogger.forService("AiScans");
@@ -90,6 +107,8 @@ export class AiScansService {
     private readonly results: Repository<Result>,
     @InjectRepository(AiScanFinding, "codeclarity")
     private readonly findings: Repository<AiScanFinding>,
+    @InjectRepository(AiScanEndpoint, "codeclarity")
+    private readonly endpoints: Repository<AiScanEndpoint>,
   ) {}
 
   // Listed and new findings per scan.
@@ -165,6 +184,7 @@ export class AiScansService {
       where: { analysis: { id: analysis.id }, plugin: JAVASCRIPT_SBOM_PLUGIN },
     });
     if (!isJavaScript) throw new NotJavaScriptProject();
+    const endpoint = await this.freezeEndpoint(orgId, body.endpoint_id);
     const scan = await this.scans.save(
       this.scans.create({
         organization: { id: orgId },
@@ -172,6 +192,8 @@ export class AiScansService {
         analysis: { id: analysis.id },
         created_by: { id: user.userId },
         mode: body.mode,
+        endpoint_row: { id: endpoint.id },
+        endpoint: { ...endpoint },
         status: AiScanStatus.QUEUED,
         created_on: new Date(),
       }),
@@ -222,25 +244,88 @@ export class AiScansService {
     user: AuthenticatedUser,
   ): Promise<void> {
     await this.authorize(orgId, projectId, user, MemberRole.MODERATOR);
-    const by = {
+    await this.find(orgId, projectId, scanId);
+    const outcome = await this.stopScan(scanId, {
       stop_requested: true,
       stop_reason: STOPPED_BY_USER,
       stopped_by: { id: user.userId },
-    };
+    });
+    if (outcome === null) throw new AiScanNotActive();
+    if (outcome === "already") return;
+    await this.stopped(orgId, projectId, user, outcome === "cancelled");
+  }
+
+  /**
+   * Stops the active scans of an endpoint with a reason: queued ones end at once and are
+   * audited here, the others end through the service, which audits them.
+   */
+  async stopEndpointScans(
+    orgId: string,
+    endpointId: string,
+    reason: string,
+    user: AuthenticatedUser,
+  ): Promise<void> {
+    const active = await this.scans.find({
+      where: {
+        organization: { id: orgId },
+        endpoint_row: { id: endpointId },
+        status: In([
+          AiScanStatus.QUEUED,
+          AiScanStatus.RUNNING,
+          AiScanStatus.WAITING_FOR_USER,
+        ]),
+      },
+      relations: { project: true },
+    });
+    for (const scan of active) {
+      const outcome = await this.stopScan(
+        scan.id,
+        {
+          stop_requested: true,
+          stop_reason: reason,
+        },
+        { stopped_by: { id: user.userId } },
+      );
+      if (outcome === "cancelled") {
+        await this.audit(
+          ActionType.AiScanStopped,
+          `A queued AI scan of project ${scan.project.name} was cancelled: ${reason}`,
+          orgId,
+          user,
+        );
+      }
+    }
+  }
+
+  /**
+   * Stops one scan: a queued one ends at once, a running one is asked to stop after its
+   * current model turn, and a waiting one gets the stop step. Null when it already ended.
+   */
+  private async stopScan(
+    scanId: string,
+    by: QueryDeepPartialEntity<AiScan>,
+    cancelledBy: QueryDeepPartialEntity<AiScan> = {},
+  ): Promise<"cancelled" | "stopping" | "already" | null> {
     // Each update is guarded by the state it read, so a scan that moves on meanwhile is read again.
     for (let tries = 0; tries < 3; tries++) {
-      const scan = await this.find(orgId, projectId, scanId);
+      const scan = await this.scans.findOneBy({ id: scanId });
+      if (!scan) return null;
       switch (scan.status) {
         case AiScanStatus.QUEUED: {
           const res = await this.scans.update(
             { id: scan.id, status: AiScanStatus.QUEUED },
-            { ...by, status: AiScanStatus.STOPPED, ended_on: new Date() },
+            {
+              ...by,
+              ...cancelledBy,
+              status: AiScanStatus.STOPPED,
+              ended_on: new Date(),
+            },
           );
-          if (res.affected) return this.stopped(orgId, projectId, user, true);
+          if (res.affected) return "cancelled";
           break;
         }
         case AiScanStatus.RUNNING: {
-          if (scan.stop_requested) return;
+          if (scan.stop_requested) return "already";
           const res = await this.scans.update(
             {
               id: scan.id,
@@ -249,7 +334,7 @@ export class AiScansService {
             },
             by,
           );
-          if (res.affected) return this.stopped(orgId, projectId, user, false);
+          if (res.affected) return "stopping";
           break;
         }
         case AiScanStatus.WAITING_FOR_USER: {
@@ -278,17 +363,16 @@ export class AiScansService {
             // The service's reaper republishes the step once its heartbeat is stale.
             this.logger.warn("Could not publish the AI scan stop step", {
               aiScanId: scan.id,
-              projectId,
               error: error instanceof Error ? error.message : String(error),
             });
           }
-          return this.stopped(orgId, projectId, user, false);
+          return "stopping";
         }
         default:
-          throw new AiScanNotActive();
+          return null;
       }
     }
-    throw new AiScanNotActive();
+    return null;
   }
 
   /** The scan's checkpoints, oldest first. */
@@ -402,6 +486,32 @@ export class AiScansService {
         error: error instanceof Error ? error.message : String(error),
       });
     }
+  }
+
+  /**
+   * The endpoint a new scan runs on, with the settings it keeps; refuses a removed or failing one.
+   * @throws {AiScanEndpointUnavailable}
+   */
+  private async freezeEndpoint(
+    orgId: string,
+    id: string,
+  ): Promise<FrozenEndpoint> {
+    const e = await this.endpoints.findOneBy({
+      id,
+      organization: { id: orgId },
+    });
+    if (!e || e.removed || e.status === AiScanEndpointStatus.FAILING) {
+      throw new AiScanEndpointUnavailable();
+    }
+    return {
+      id: e.id,
+      name: e.name,
+      kind: e.kind,
+      model: e.model,
+      baseUrl: e.base_url,
+      contextLength: e.context_length,
+      maxConcurrentScans: e.max_concurrent_scans,
+    };
   }
 
   private async audit(

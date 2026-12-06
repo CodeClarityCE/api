@@ -133,6 +133,14 @@ class EnvironmentVariables {
   GITLAB_ALLOWED_PRIVATE_HOSTS?: string;
 
   /**
+   * Comma-separated AI scan endpoint hosts allowed on internal addresses
+   * (an Ollama on the Docker host or the LAN). Empty by default.
+   */
+  @IsOptional()
+  @IsString()
+  AI_SCAN_ALLOWED_PRIVATE_HOSTS?: string;
+
+  /**
    * The default "from" email address.
    */
   @IsNotEmpty()

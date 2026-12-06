@@ -18,6 +18,10 @@ const errorMessages = {
     "This scan's record was deleted after the retention period; its findings and decisions are kept.",
   AiScanRecordsUnavailable:
     "Scan records cannot be downloaded right now: the AI scan service is not reachable.",
+  AiScanEndpointAddressNotAllowed:
+    "The base URL resolves to a private, loopback or link-local address; the operator must list its host in AI_SCAN_ALLOWED_PRIVATE_HOSTS.",
+  AiScanEndpointUnavailable:
+    "This endpoint is removed or fails its check: choose another or test it again.",
 } satisfies Record<string, string>;
 
 export class AiScansNotEnabled extends PublicAPIError {
@@ -162,6 +166,35 @@ export class AiScanRecordsUnavailable extends PublicAPIError {
       AiScanRecordsUnavailable.errorCode,
       AiScanRecordsUnavailable.errorMessage,
       AiScanRecordsUnavailable.statusCode,
+      cause,
+    );
+  }
+}
+
+export class AiScanEndpointAddressNotAllowed extends PublicAPIError {
+  static readonly errorCode = "AiScanEndpointAddressNotAllowed";
+  static errorMessage =
+    errorMessages[AiScanEndpointAddressNotAllowed.errorCode];
+  static statusCode = 400;
+  constructor(cause?: unknown) {
+    super(
+      AiScanEndpointAddressNotAllowed.errorCode,
+      AiScanEndpointAddressNotAllowed.errorMessage,
+      AiScanEndpointAddressNotAllowed.statusCode,
+      cause,
+    );
+  }
+}
+
+export class AiScanEndpointUnavailable extends PublicAPIError {
+  static readonly errorCode = "AiScanEndpointUnavailable";
+  static errorMessage = errorMessages[AiScanEndpointUnavailable.errorCode];
+  static statusCode = 409;
+  constructor(cause?: unknown) {
+    super(
+      AiScanEndpointUnavailable.errorCode,
+      AiScanEndpointUnavailable.errorMessage,
+      AiScanEndpointUnavailable.statusCode,
       cause,
     );
   }

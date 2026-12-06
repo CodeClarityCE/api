@@ -4,6 +4,7 @@ import {
   Column,
   Entity,
   Index,
+  JoinColumn,
   ManyToOne,
   PrimaryGeneratedColumn,
   Relation,
@@ -14,6 +15,7 @@ import type { Organization } from "../../base_modules/organizations/organization
 import type { Project } from "../../base_modules/projects/project.entity";
 import type { User } from "../../base_modules/users/users.entity";
 
+import type { AiScanEndpoint } from "./ai-scan-endpoint.entity";
 import { AiScanMode, AiScanStatus } from "./ai-scans.types";
 
 /** One AI scan of a project; the AI scan service runs it step by step. */
@@ -65,7 +67,12 @@ export class AiScan {
   @Column({ type: "boolean", default: false })
   stop_requested!: boolean;
 
-  // The endpoint settings the scan runs with.
+  // The endpoint the scan was started on; its settings are frozen in `endpoint`.
+  @ManyToOne("AiScanEndpoint", { nullable: true, onDelete: "SET NULL" })
+  @JoinColumn({ name: "endpointId" })
+  endpoint_row?: Relation<AiScanEndpoint> | null;
+
+  // The endpoint settings the scan runs with, frozen at start.
   @Column({ type: "jsonb", nullable: true })
   endpoint!: Record<string, unknown> | null;
 

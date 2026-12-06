@@ -8,6 +8,7 @@ import { MemberRole } from "../../src/base_modules/organizations/memberships/org
 import { AiScan } from "../../src/codeclarity_modules/ai_scans/ai-scan.entity";
 import { AiScanStatus } from "../../src/codeclarity_modules/ai_scans/ai-scans.types";
 import { Result } from "../../src/codeclarity_modules/results/result.entity";
+import { addAiScanEndpoint } from "../utils/ai-scan-endpoint";
 import { auditEntries, readAuditLog } from "../utils/audit-log";
 import { testHelper, type TestUser } from "../utils/integration-test-helper";
 
@@ -19,6 +20,7 @@ describe("AI scans switch, roles and visibility (integration)", () => {
   let member: TestUser;
   let projectId: string;
   let base: string;
+  let endpointId: string;
 
   const scans = () => testHelper.getDataSource().getRepository(AiScan);
 
@@ -60,9 +62,14 @@ describe("AI scans switch, roles and visibility (integration)", () => {
       { ai_scans_enabled: enabled },
     );
 
-  const start = (token = moderator.accessToken, path = base) =>
+  const start = (
+    token = moderator.accessToken,
+    path = base,
+    endpoint = endpointId,
+  ) =>
     testHelper.makeAuthenticatedRequest("POST", path, token, {
       mode: "companion",
+      endpoint_id: endpoint,
     });
 
   // A scan started through the API, then moved to the given state as the service would.
@@ -132,6 +139,7 @@ describe("AI scans switch, roles and visibility (integration)", () => {
     projectId = created.json().id;
     base = `/org/${admin.organization.id}/projects/${projectId}/ai_scans`;
     await finishedAnalysis();
+    endpointId = (await addAiScanEndpoint(admin.organization.id)).id;
   });
 
   describe("the organization switch", () => {
@@ -229,6 +237,7 @@ describe("AI scans switch, roles and visibility (integration)", () => {
       const theirs = await start(
         other.accessToken,
         `/org/${other.organization.id}/projects/${otherProject}/ai_scans`,
+        (await addAiScanEndpoint(other.organization.id)).id,
       );
       expect(theirs.statusCode).toBe(201);
 
@@ -243,7 +252,7 @@ describe("AI scans switch, roles and visibility (integration)", () => {
   describe("roles", () => {
     const steering = (id: string) =>
       [
-        ["POST", base, { mode: "companion" }],
+        ["POST", base, { mode: "companion", endpoint_id: endpointId }],
         ["POST", `${base}/${id}/stop`, undefined],
         [
           "POST",
