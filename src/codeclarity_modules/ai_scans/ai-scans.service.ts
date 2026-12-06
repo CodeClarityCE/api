@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
+import type { Readable } from "stream";
 import { In, IsNull, Repository } from "typeorm";
 import type { QueryDeepPartialEntity } from "typeorm/query-builder/QueryPartialEntity";
 
@@ -25,7 +26,10 @@ import { CodeClarityLogger } from "src/services/logger.service";
 import { EntityNotFound, NotAuthorized } from "src/types/error.types";
 
 import { AiScan, AiScanView } from "./ai-scan.entity";
-import { AiScanCheckpoint } from "./ai-scan-checkpoint.entity";
+import {
+  AiScanCheckpoint,
+  AiScanCheckpointView,
+} from "./ai-scan-checkpoint.entity";
 import { AiScanEndpoint } from "./ai-scan-endpoint.entity";
 import {
   AiScanEndpointKind,
@@ -33,10 +37,12 @@ import {
 } from "./ai-scan-endpoint.types";
 import { AiScanFinding } from "./ai-scan-finding.entity";
 import { hiddenBehind } from "./ai-scan-finding-view";
+import { AiScanRecordFetcher } from "./ai-scan-record-fetcher";
 import { AiScanStepPublisher } from "./ai-scan-step-publisher";
 import {
   AiScanEndpointUnavailable,
   AiScanNotActive,
+  AiScanRecordDeleted,
   AiScansNotEnabled,
   CheckpointAlreadyAnswered,
   InvalidCheckpointDecision,
@@ -86,6 +92,7 @@ export class AiScansService {
 
   constructor(
     private readonly stepPublisher: AiScanStepPublisher,
+    private readonly recordFetcher: AiScanRecordFetcher,
     private readonly membershipsRepository: MembershipsRepository,
     private readonly organizationsRepository: OrganizationsRepository,
     private readonly projectsRepository: ProjectsRepository,
@@ -374,13 +381,24 @@ export class AiScansService {
     projectId: string,
     scanId: string,
     user: AuthenticatedUser,
-  ): Promise<AiScanCheckpoint[]> {
+  ): Promise<AiScanCheckpointView[]> {
     await this.authorize(orgId, projectId, user, MemberRole.USER);
     await this.find(orgId, projectId, scanId);
-    return this.checkpoints.find({
+    const rows = await this.checkpoints.find({
       where: { scan: { id: scanId } },
+      relations: { answered_by: true },
       order: { seq: "ASC" },
     });
+    return rows.map((cp) =>
+      Object.assign(new AiScanCheckpointView(), cp, {
+        answered_by: cp.answered_by
+          ? {
+              id: cp.answered_by.id,
+              name: `${cp.answered_by.first_name} ${cp.answered_by.last_name}`,
+            }
+          : null,
+      }),
+    );
   }
 
   /**
@@ -540,6 +558,27 @@ export class AiScansService {
     });
     if (!scan) throw new EntityNotFound();
     return scan;
+  }
+
+  /** Opens the scan's record and source archive for an ADMIN, and audits the download. */
+  async openRecord(
+    orgId: string,
+    projectId: string,
+    scanId: string,
+    user: AuthenticatedUser,
+  ): Promise<Readable> {
+    await this.authorize(orgId, projectId, user, MemberRole.ADMIN);
+    const scan = await this.find(orgId, projectId, scanId);
+    if (scan.record_deleted_at !== null) throw new AiScanRecordDeleted();
+    const archive = await this.recordFetcher.open(orgId, scanId);
+    const project = await this.projectName(projectId);
+    await this.audit(
+      ActionType.AiScanRecordDownloaded,
+      `The User downloaded the record of an AI scan of project ${project}.`,
+      orgId,
+      user,
+    );
+    return archive;
   }
 
   /** One scan with its counts, the latest analysis commit and links to its files. */

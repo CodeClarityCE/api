@@ -154,6 +154,42 @@ describe("AI scan checkpoints (integration)", () => {
     ]);
   });
 
+  it("lists who answered each checkpoint, and nobody for the service's own answers", async () => {
+    const decision = { kind: "triage", accept: ["H1"], marks: { H1: "typed" } };
+    expect(
+      (await answer({ decision, decision_ms: 900, why_count: 1 })).statusCode,
+    ).toBe(201);
+    await checkpoints().save(
+      checkpoints().create({
+        scan: { id: scanId },
+        seq: 1,
+        kind: "recon",
+        status: AiScanCheckpointStatus.ANSWERED,
+        view: { ...TRIAGE_VIEW, seq: 1, kind: "recon", items: [] },
+        decision: { kind: "recon" },
+        answered_on: new Date(),
+        created_on: new Date(),
+      }),
+    );
+
+    const res = await testHelper.makeAuthenticatedRequest(
+      "GET",
+      `${base}/${scanId}/checkpoints`,
+      member.accessToken,
+    );
+    expect(res.statusCode).toBe(200);
+    const [own, answered] = res.json().data;
+    expect(own).toMatchObject({ seq: 1, answered_by: null });
+    expect(answered).toMatchObject({
+      seq: 2,
+      status: "answered",
+      decision,
+      answered_by: { id: moderator.user.id, name: "Mo Derator" },
+    });
+    expect(Object.keys(answered.answered_by)).toEqual(["id", "name"]);
+    expect(answered.answered_on).toEqual(expect.any(String));
+  });
+
   it("stores the decision with its marks and queues the apply step", async () => {
     const decision = {
       kind: "triage",

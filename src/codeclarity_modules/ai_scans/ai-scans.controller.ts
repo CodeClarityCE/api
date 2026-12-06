@@ -1,5 +1,6 @@
-import { Body, Controller, Get, Param, Post } from "@nestjs/common";
-import { ApiOperation, ApiTags } from "@nestjs/swagger";
+import { Body, Controller, Get, Param, Post, Res } from "@nestjs/common";
+import { ApiOperation, ApiProduces, ApiTags } from "@nestjs/swagger";
+import type { FastifyReply } from "fastify";
 
 import { AuthenticatedUser } from "src/base_modules/auth/auth.types";
 import { ApiAuthentication } from "src/decorators/ApiAuthDecorator";
@@ -16,10 +17,12 @@ import {
 } from "src/types/error.types";
 
 import { AiScanView } from "./ai-scan.entity";
-import { AiScanCheckpoint } from "./ai-scan-checkpoint.entity";
+import { AiScanCheckpointView } from "./ai-scan-checkpoint.entity";
 import {
   AiScanEndpointUnavailable,
   AiScanNotActive,
+  AiScanRecordDeleted,
+  AiScanRecordsUnavailable,
   AiScansNotEnabled,
   CheckpointAlreadyAnswered,
   InvalidCheckpointDecision,
@@ -113,8 +116,44 @@ export class AiScansController {
     await this.service.stop(orgId, projectId, scanId, user);
   }
 
+  // Streams the service's archive to the raw reply; errors are thrown before any header.
   @ApiTags("AI scans")
-  @APIDocTypedManyResponseDecorator(AiScanCheckpoint)
+  @ApiOperation({
+    description:
+      "Download the scan's record and source archive as .tar.zst; it contains your source code as sent to the model. ADMIN only (preview).",
+  })
+  @ApiProduces("application/zstd")
+  @ApiErrorDecorator({ statusCode: 401, errors: [NotAuthenticated] })
+  @ApiErrorDecorator({ statusCode: 403, errors: [NotAuthorized] })
+  @ApiErrorDecorator({ statusCode: 404, errors: [EntityNotFound] })
+  @ApiErrorDecorator({ statusCode: 410, errors: [AiScanRecordDeleted] })
+  @ApiErrorDecorator({ statusCode: 503, errors: [AiScanRecordsUnavailable] })
+  @Get(":ai_scan_id/record")
+  async downloadRecord(
+    @AuthUser() user: AuthenticatedUser,
+    @Param("org_id") orgId: string,
+    @Param("project_id") projectId: string,
+    @Param("ai_scan_id") scanId: string,
+    @Res() reply: FastifyReply,
+  ): Promise<void> {
+    const archive = await this.service.openRecord(
+      orgId,
+      projectId,
+      scanId,
+      user,
+    );
+    const name = scanId.replace(/[^0-9a-f-]/gi, "_");
+    await reply
+      .header(
+        "content-disposition",
+        `attachment; filename="ai-scan-${name}-record.tar.zst"`,
+      )
+      .header("content-type", "application/zstd")
+      .send(archive);
+  }
+
+  @ApiTags("AI scans")
+  @APIDocTypedManyResponseDecorator(AiScanCheckpointView)
   @ApiErrorDecorator({ statusCode: 401, errors: [NotAuthenticated] })
   @ApiErrorDecorator({
     statusCode: 403,
@@ -127,7 +166,7 @@ export class AiScansController {
     @Param("org_id") orgId: string,
     @Param("project_id") projectId: string,
     @Param("ai_scan_id") scanId: string,
-  ): Promise<TypedResponse<AiScanCheckpoint[]>> {
+  ): Promise<TypedResponse<AiScanCheckpointView[]>> {
     return {
       data: await this.service.listCheckpoints(orgId, projectId, scanId, user),
     };
