@@ -4,6 +4,7 @@ import {
 } from "../../src/base_modules/analyses/analysis.entity";
 import { MemberRole } from "../../src/base_modules/organizations/memberships/orgMembership.types";
 import { AiScan } from "../../src/codeclarity_modules/ai_scans/ai-scan.entity";
+import { Result } from "../../src/codeclarity_modules/results/result.entity";
 import { testHelper, type TestUser } from "../utils/integration-test-helper";
 
 describe("AI scans (integration)", () => {
@@ -12,8 +13,13 @@ describe("AI scans (integration)", () => {
   let projectId: string;
   let base: string;
 
-  const analysis = async (status: AnalysisStatus, createdOn: Date) =>
-    testHelper
+  // A finished analysis of a JavaScript project carries a js-sbom result.
+  const analysis = async (
+    status: AnalysisStatus,
+    createdOn: Date,
+    sbomPlugin: string | null = "js-sbom",
+  ): Promise<Analysis> => {
+    const saved = await testHelper
       .getDataSource()
       .getRepository(Analysis)
       .save({
@@ -27,6 +33,19 @@ describe("AI scans (integration)", () => {
         project: { id: projectId },
         organization: { id: moderator.organization.id },
       } as unknown as Analysis);
+    if (sbomPlugin) {
+      await testHelper
+        .getDataSource()
+        .getRepository(Result)
+        .save({
+          analysis: saved,
+          plugin: sbomPlugin,
+          result: {} as never,
+          created_on: createdOn,
+        });
+    }
+    return saved;
+  };
 
   beforeAll(async () => {
     process.env["AI_SCANS_PREVIEW"] = "true";
@@ -150,6 +169,18 @@ describe("AI scans (integration)", () => {
     );
     expect(res.statusCode).toBe(409);
     expect(res.json().error_code).toBe("NoFinishedAnalysis");
+  });
+
+  it("refuses a project that is not JavaScript or TypeScript", async () => {
+    await analysis(AnalysisStatus.COMPLETED, new Date(), "php-sbom");
+    const res = await testHelper.makeAuthenticatedRequest(
+      "POST",
+      base,
+      moderator.accessToken,
+      { mode: "companion" },
+    );
+    expect(res.statusCode).toBe(409);
+    expect(res.json().error_code).toBe("NotJavaScriptProject");
   });
 
   it("refuses unattended mode until it ships", async () => {

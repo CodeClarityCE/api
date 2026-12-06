@@ -12,10 +12,15 @@ import {
   MembershipsRepository,
   ProjectsRepository,
 } from "src/base_modules/shared/repositories";
+import { Result } from "src/codeclarity_modules/results/result.entity";
 import { EntityNotFound } from "src/types/error.types";
 
 import { AiScan } from "./ai-scan.entity";
-import { AiScansNotEnabled, NoFinishedAnalysis } from "./ai-scans.errors";
+import {
+  AiScansNotEnabled,
+  NoFinishedAnalysis,
+  NotJavaScriptProject,
+} from "./ai-scans.errors";
 import { AiScanCreateBody, AiScanStatus } from "./ai-scans.types";
 
 // Analysis statuses that leave a checkout the scan can copy.
@@ -24,6 +29,9 @@ const FINISHED_ANALYSIS = [
   AnalysisStatus.FINISHED,
   AnalysisStatus.SUCCESS,
 ];
+
+// The preview scans JS and TS only; the JavaScript SBOM plugin marks such a project.
+const JAVASCRIPT_SBOM_PLUGIN = "js-sbom";
 
 // The preview stays hidden unless the instance turns it on.
 function aiScansEnabled(): boolean {
@@ -39,6 +47,8 @@ export class AiScansService {
     private readonly scans: Repository<AiScan>,
     @InjectRepository(Analysis, "codeclarity")
     private readonly analyses: Repository<Analysis>,
+    @InjectRepository(Result, "codeclarity")
+    private readonly results: Repository<Result>,
   ) {}
 
   private async authorize(
@@ -69,6 +79,10 @@ export class AiScansService {
       order: { created_on: "DESC" },
     });
     if (!analysis) throw new NoFinishedAnalysis();
+    const isJavaScript = await this.results.exists({
+      where: { analysis: { id: analysis.id }, plugin: JAVASCRIPT_SBOM_PLUGIN },
+    });
+    if (!isJavaScript) throw new NotJavaScriptProject();
     const scan = await this.scans.save(
       this.scans.create({
         organization: { id: orgId },
