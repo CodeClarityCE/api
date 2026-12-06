@@ -143,4 +143,35 @@ export class AiScan {
   // The service's companion pipeline state; never sent to clients.
   @Column({ type: "jsonb", nullable: true })
   pipeline!: Record<string, unknown> | null;
+  // When the ended scan's findings took earlier reviews and New marks, and its starter was told.
+  @Column({ type: "timestamptz", nullable: true })
+  findings_matched_on!: Date | null;
+}
+
+/** A scan as the API serves it, with its finding counts and links. */
+export class AiScanView extends AiScan {
+  @ApiProperty({ required: false, nullable: true })
+  @Expose()
+  analysis_id!: string | null;
+
+  @ApiProperty({ description: "Findings the default list shows." })
+  @Expose()
+  finding_count!: number;
+
+  @ApiProperty()
+  @Expose()
+  new_finding_count!: number;
+
+  @ApiProperty({ required: false, nullable: true })
+  @Expose()
+  latest_analysis_commit?: string | null;
+
+  @ApiProperty({
+    required: false,
+    nullable: true,
+    description:
+      "Prefix of a file link at the scanned commit on GitHub or GitLab; append <file>#L<line>.",
+  })
+  @Expose()
+  link_base?: string | null;
 }

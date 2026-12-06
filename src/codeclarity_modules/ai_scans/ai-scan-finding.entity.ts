@@ -9,6 +9,7 @@ import {
 
 import type { AiScan } from "./ai-scan.entity";
 import type { AiScanHypothesis } from "./ai-scan-hypothesis.entity";
+import { AiScanFindingReviewState } from "./ai-scans.types";
 
 /** A flaw a probe reported, with the verifier's verdict. */
 @Entity()
@@ -55,6 +56,22 @@ export class AiScanFinding {
   // Explanation, source to sink and citations, shown behind "why".
   @Column({ type: "jsonb", nullable: true })
   detail!: Record<string, unknown> | null;
+
+  // The latest review; its history is in ai_scan_finding_review.
+  @Column({
+    type: "varchar",
+    length: 20,
+    default: AiScanFindingReviewState.UNREVIEWED,
+  })
+  review_state!: AiScanFindingReviewState;
+
+  // When an accepted risk lapses back to unreviewed.
+  @Column({ type: "timestamptz", nullable: true })
+  review_expires_on!: Date | null;
+
+  // True when no earlier scan of the project had this finding; null until matched.
+  @Column({ type: "boolean", nullable: true })
+  is_new!: boolean | null;
 
   @Column("timestamptz")
   created_on!: Date;
