@@ -11,16 +11,18 @@ import {
 
 import type { User } from "../users/users.entity";
 
-enum NotificationType {
+export enum NotificationType {
   Info = "info",
   Warning = "warning",
   Error = "error",
 }
 
-enum NotificationContentType {
+/** What a notification is about; the frontend's notification.entity.ts copies it. */
+export enum NotificationContentType {
   NewVersion = "new_version",
   FixAvailable = "fix_available",
   VulnSummary = "vuln_summary",
+  AiScanFinished = "ai_scan_finished",
 }
 
 @Entity()

@@ -15,7 +15,7 @@ import {
   NotAuthorized,
 } from "src/types/error.types";
 
-import { AiScan } from "./ai-scan.entity";
+import { AiScanView } from "./ai-scan.entity";
 import { AiScansNotEnabled, NoFinishedAnalysis } from "./ai-scans.errors";
 import { AiScansService } from "./ai-scans.service";
 import { AiScanCreateBody } from "./ai-scans.types";
@@ -46,7 +46,7 @@ export class AiScansController {
   }
 
   @ApiTags("AI scans")
-  @APIDocTypedManyResponseDecorator(AiScan)
+  @APIDocTypedManyResponseDecorator(AiScanView)
   @ApiErrorDecorator({ statusCode: 401, errors: [NotAuthenticated] })
   @ApiErrorDecorator({
     statusCode: 403,
@@ -58,12 +58,12 @@ export class AiScansController {
     @AuthUser() user: AuthenticatedUser,
     @Param("org_id") orgId: string,
     @Param("project_id") projectId: string,
-  ): Promise<TypedResponse<AiScan[]>> {
+  ): Promise<TypedResponse<AiScanView[]>> {
     return { data: await this.service.list(orgId, projectId, user) };
   }
 
   @ApiTags("AI scans")
-  @APIDocTypedResponseDecorator(AiScan)
+  @APIDocTypedResponseDecorator(AiScanView)
   @ApiErrorDecorator({ statusCode: 401, errors: [NotAuthenticated] })
   @ApiErrorDecorator({
     statusCode: 403,
@@ -76,7 +76,7 @@ export class AiScansController {
     @Param("org_id") orgId: string,
     @Param("project_id") projectId: string,
     @Param("ai_scan_id") scanId: string,
-  ): Promise<TypedResponse<AiScan>> {
-    return { data: await this.service.get(orgId, projectId, scanId, user) };
+  ): Promise<TypedResponse<AiScanView>> {
+    return { data: await this.service.view(orgId, projectId, scanId, user) };
   }
 }

@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
-import { In, Repository } from "typeorm";
+import { In, IsNull, Repository } from "typeorm";
 
 import {
   Analysis,
@@ -9,13 +9,19 @@ import {
 import { AuthenticatedUser } from "src/base_modules/auth/auth.types";
 import { MemberRole } from "src/base_modules/organizations/memberships/orgMembership.types";
 import {
+  IntegrationProvider,
+  Project,
+} from "src/base_modules/projects/project.entity";
+import {
   MembershipsRepository,
   ProjectsRepository,
 } from "src/base_modules/shared/repositories";
 import { Result } from "src/codeclarity_modules/results/result.entity";
 import { EntityNotFound } from "src/types/error.types";
 
-import { AiScan } from "./ai-scan.entity";
+import { AiScan, AiScanView } from "./ai-scan.entity";
+import { AiScanFinding } from "./ai-scan-finding.entity";
+import { hiddenBehind } from "./ai-scan-finding-view";
 import {
   AiScansNotEnabled,
   NoFinishedAnalysis,
@@ -49,7 +55,45 @@ export class AiScansService {
     private readonly analyses: Repository<Analysis>,
     @InjectRepository(Result, "codeclarity")
     private readonly results: Repository<Result>,
+    @InjectRepository(AiScanFinding, "codeclarity")
+    private readonly findings: Repository<AiScanFinding>,
   ) {}
+
+  // Listed and new findings per scan.
+  private async counts(
+    scanIds: string[],
+  ): Promise<Map<string, { listed: number; fresh: number }>> {
+    const counts = new Map(scanIds.map((id) => [id, { listed: 0, fresh: 0 }]));
+    if (scanIds.length === 0) return counts;
+    const findings = await this.findings.find({
+      select: {
+        id: true,
+        verdict: true,
+        review_state: true,
+        is_new: true,
+        scan: { id: true },
+      },
+      where: { scan: { id: In(scanIds) }, merged_into: IsNull() },
+      relations: { scan: true },
+    });
+    for (const f of findings) {
+      const count = counts.get(f.scan.id)!;
+      if (hiddenBehind(f).length === 0) count.listed += 1;
+      if (f.is_new === true) count.fresh += 1;
+    }
+    return counts;
+  }
+
+  private async views(scans: AiScan[]): Promise<AiScanView[]> {
+    const counts = await this.counts(scans.map((s) => s.id));
+    return scans.map((scan) =>
+      Object.assign(new AiScanView(), scan, {
+        analysis_id: scan.analysis?.id ?? null,
+        finding_count: counts.get(scan.id)?.listed ?? 0,
+        new_finding_count: counts.get(scan.id)?.fresh ?? 0,
+      }),
+    );
+  }
 
   private async authorize(
     orgId: string,
@@ -102,13 +146,15 @@ export class AiScansService {
     orgId: string,
     projectId: string,
     user: AuthenticatedUser,
-  ): Promise<AiScan[]> {
+  ): Promise<AiScanView[]> {
     await this.authorize(orgId, projectId, user, MemberRole.USER);
-    return this.scans.find({
+    const scans = await this.scans.find({
       where: { project: { id: projectId }, organization: { id: orgId } },
+      relations: { analysis: true },
       order: { created_on: "DESC" },
       take: 100,
     });
+    return this.views(scans);
   }
 
   async get(
@@ -128,4 +174,40 @@ export class AiScansService {
     if (!scan) throw new EntityNotFound();
     return scan;
   }
+
+  /** One scan with its counts, the latest analysis commit and links to its files. */
+  async view(
+    orgId: string,
+    projectId: string,
+    scanId: string,
+    user: AuthenticatedUser,
+  ): Promise<AiScanView> {
+    const scan = await this.get(orgId, projectId, scanId, user);
+    const withRelations = await this.scans.findOneOrFail({
+      where: { id: scan.id },
+      relations: { analysis: true, project: true },
+    });
+    const latest = await this.analyses.findOne({
+      where: { project: { id: projectId }, status: In(FINISHED_ANALYSIS) },
+      order: { created_on: "DESC" },
+    });
+    const [view] = await this.views([withRelations]);
+    return Object.assign(view!, {
+      latest_analysis_commit: latest?.commit_hash ?? null,
+      link_base: linkBase(withRelations.project, scan.source_commit),
+    });
+  }
+}
+
+// The web prefix of a file at the commit on GitHub or GitLab, or null.
+function linkBase(project: Project, commit: string | null): string | null {
+  if (!commit || !(project.url ?? "").startsWith("https://")) return null;
+  const repo = project.url.replace(/\/+$/, "").replace(/\.git$/, "");
+  if (project.integration_provider === IntegrationProvider.GITHUB) {
+    return `${repo}/blob/${commit}/`;
+  }
+  if (project.integration_provider === IntegrationProvider.GITLAB) {
+    return `${repo}/-/blob/${commit}/`;
+  }
+  return null;
 }

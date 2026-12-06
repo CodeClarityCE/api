@@ -1,5 +1,13 @@
 import { ApiProperty } from "@nestjs/swagger";
-import { IsIn, IsOptional, IsUUID } from "class-validator";
+import {
+  IsDateString,
+  IsEnum,
+  IsIn,
+  IsOptional,
+  IsString,
+  IsUUID,
+  MaxLength,
+} from "class-validator";
 
 /** Where a scan is in its life; the service moves it, the API only creates it queued. */
 export enum AiScanStatus {
@@ -42,4 +50,44 @@ export class AiScanCreateBody {
   @IsOptional()
   @IsUUID()
   analysis_id?: string;
+}
+
+/** A person's call on an AI scan finding; the frontend's ai-scan.entity.ts copies it. */
+export enum AiScanFindingReviewState {
+  UNREVIEWED = "unreviewed",
+  CONFIRMED = "confirmed",
+  FALSE_POSITIVE = "false_positive",
+  ACCEPTED_RISK = "accepted_risk",
+}
+
+/** What wrote a finding review: a person, carry-over from an earlier scan, expiry, or a checkpoint. */
+export enum AiScanFindingReviewSource {
+  USER = "user",
+  CARRY_OVER = "carry_over",
+  EXPIRY = "expiry",
+  CHECKPOINT = "checkpoint",
+}
+
+export class AiScanFindingReviewBody {
+  @ApiProperty({ enum: AiScanFindingReviewState })
+  @IsEnum(AiScanFindingReviewState)
+  state!: AiScanFindingReviewState;
+
+  @ApiProperty({
+    required: false,
+    description:
+      "The statement; required for false_positive and accepted_risk.",
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(4000)
+  note?: string;
+
+  @ApiProperty({
+    required: false,
+    description: "When an accepted risk lapses back to unreviewed.",
+  })
+  @IsOptional()
+  @IsDateString()
+  expires_on?: string;
 }

@@ -3,8 +3,6 @@ import { join } from "path";
 import { Client } from "pg";
 import { DataSource, type MigrationInterface } from "typeorm";
 
-import { AddAiScans1797033600000 as Migration } from "../../src/migrations/codeclarity/1797033600000-AddAiScans";
-
 const connection = {
   host: process.env["TEST_PG_HOST"] ?? "localhost",
   port: parseInt(process.env["TEST_PG_PORT"] ?? "5432", 10),
@@ -41,9 +39,13 @@ function migrations(): (new () => MigrationInterface)[] {
 describe("AI scans migration", () => {
   let source: DataSource;
 
+  // Applies the AI scan migrations in order, or reverts them newest first.
   const run = async (step: "up" | "down"): Promise<void> => {
+    const ours = migrations().filter((m) => /AiScan/.test(m.name));
     const runner = source.createQueryRunner();
-    await new Migration()[step](runner);
+    for (const M of step === "up" ? ours : [...ours].reverse()) {
+      await new M()[step](runner);
+    }
     await runner.release();
   };
 
