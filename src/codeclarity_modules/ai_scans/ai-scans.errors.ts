@@ -14,6 +14,10 @@ const errorMessages = {
     "False positive and Accepted risk need a statement saying why.",
   InvalidReviewExpiry:
     "Accepted risk needs an expiry in the future, at most 365 days ahead.",
+  AiScanRecordDeleted:
+    "This scan's record was deleted after the retention period; its findings and decisions are kept.",
+  AiScanRecordsUnavailable:
+    "Scan records cannot be downloaded right now: the AI scan service is not reachable.",
 } satisfies Record<string, string>;
 
 export class AiScansNotEnabled extends PublicAPIError {
@@ -130,6 +134,34 @@ export class CheckpointAlreadyAnswered extends PublicAPIError {
       CheckpointAlreadyAnswered.errorCode,
       CheckpointAlreadyAnswered.errorMessage,
       CheckpointAlreadyAnswered.statusCode,
+      cause,
+    );
+  }
+}
+
+export class AiScanRecordDeleted extends PublicAPIError {
+  static readonly errorCode = "AiScanRecordDeleted";
+  static errorMessage = errorMessages[AiScanRecordDeleted.errorCode];
+  static statusCode = 410;
+  constructor(cause?: unknown) {
+    super(
+      AiScanRecordDeleted.errorCode,
+      AiScanRecordDeleted.errorMessage,
+      AiScanRecordDeleted.statusCode,
+      cause,
+    );
+  }
+}
+
+export class AiScanRecordsUnavailable extends PublicAPIError {
+  static readonly errorCode = "AiScanRecordsUnavailable";
+  static errorMessage = errorMessages[AiScanRecordsUnavailable.errorCode];
+  static statusCode = 503;
+  constructor(cause?: unknown) {
+    super(
+      AiScanRecordsUnavailable.errorCode,
+      AiScanRecordsUnavailable.errorMessage,
+      AiScanRecordsUnavailable.statusCode,
       cause,
     );
   }

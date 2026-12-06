@@ -9,6 +9,7 @@ services:
     command: pnpm run start:debug
     env_file:
       - ../../.cloud/env/.env.dev
+      - ../../.cloud/env/.env.dev.secrets-key
     environment:
       - PNPM_STORE_DIR=/pnpm/store
     volumes:

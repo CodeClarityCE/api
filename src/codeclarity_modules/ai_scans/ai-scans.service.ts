@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
+import type { Readable } from "stream";
 import { In, IsNull, Repository } from "typeorm";
 import type { QueryDeepPartialEntity } from "typeorm/query-builder/QueryPartialEntity";
 
@@ -28,9 +29,11 @@ import { AiScan, AiScanView } from "./ai-scan.entity";
 import { AiScanCheckpoint } from "./ai-scan-checkpoint.entity";
 import { AiScanFinding } from "./ai-scan-finding.entity";
 import { hiddenBehind } from "./ai-scan-finding-view";
+import { AiScanRecordFetcher } from "./ai-scan-record-fetcher";
 import { AiScanStepPublisher } from "./ai-scan-step-publisher";
 import {
   AiScanNotActive,
+  AiScanRecordDeleted,
   AiScansNotEnabled,
   CheckpointAlreadyAnswered,
   InvalidCheckpointDecision,
@@ -69,6 +72,7 @@ export class AiScansService {
 
   constructor(
     private readonly stepPublisher: AiScanStepPublisher,
+    private readonly recordFetcher: AiScanRecordFetcher,
     private readonly membershipsRepository: MembershipsRepository,
     private readonly organizationsRepository: OrganizationsRepository,
     private readonly projectsRepository: ProjectsRepository,
@@ -430,6 +434,27 @@ export class AiScansService {
     });
     if (!scan) throw new EntityNotFound();
     return scan;
+  }
+
+  /** Opens the scan's record and source archive for an ADMIN, and audits the download. */
+  async openRecord(
+    orgId: string,
+    projectId: string,
+    scanId: string,
+    user: AuthenticatedUser,
+  ): Promise<Readable> {
+    await this.authorize(orgId, projectId, user, MemberRole.ADMIN);
+    const scan = await this.find(orgId, projectId, scanId);
+    if (scan.record_deleted_at !== null) throw new AiScanRecordDeleted();
+    const archive = await this.recordFetcher.open(orgId, scanId);
+    const project = await this.projectName(projectId);
+    await this.audit(
+      ActionType.AiScanRecordDownloaded,
+      `The User downloaded the record of an AI scan of project ${project}.`,
+      orgId,
+      user,
+    );
+    return archive;
   }
 
   /** One scan with its counts, the latest analysis commit and links to its files. */
