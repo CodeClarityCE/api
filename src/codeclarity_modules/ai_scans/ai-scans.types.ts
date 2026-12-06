@@ -1,4 +1,5 @@
 import { ApiProperty } from "@nestjs/swagger";
+import { Expose } from "class-transformer";
 import {
   IsDateString,
   IsEnum,
@@ -61,6 +62,21 @@ export class AiScanCreateBody {
   @ApiProperty({ description: "The organization's endpoint the scan runs on." })
   @IsUUID()
   endpoint_id!: string;
+}
+
+/** The latest finished scan of the commit a new scan would read, for the start dialog's warning. */
+export class AiScanEarlierRun {
+  @ApiProperty()
+  @Expose()
+  scan_id!: string;
+
+  @ApiProperty()
+  @Expose()
+  ended_on!: Date;
+
+  @ApiProperty({ nullable: true })
+  @Expose()
+  endpoint_name!: string | null;
 }
 
 export class AiScanCheckpointAnswerBody {

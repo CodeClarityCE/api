@@ -198,4 +198,12 @@ export class AiScanView extends AiScan {
   @ApiProperty({ description: "Whether the requesting user started the scan." })
   @Expose()
   started_by_me!: boolean;
+
+  @ApiProperty({
+    nullable: true,
+    description:
+      "A queued scan's place among all queued scans, 1 being next; null unless queued.",
+  })
+  @Expose()
+  queue_position!: number | null;
 }
