@@ -6,7 +6,10 @@ import {
 } from "../../src/base_modules/analyses/analysis.entity";
 import { MemberRole } from "../../src/base_modules/organizations/memberships/orgMembership.types";
 import { AiScan } from "../../src/codeclarity_modules/ai_scans/ai-scan.entity";
-import { AiScanStatus } from "../../src/codeclarity_modules/ai_scans/ai-scans.types";
+import {
+  AiScanMode,
+  AiScanStatus,
+} from "../../src/codeclarity_modules/ai_scans/ai-scans.types";
 import { Result } from "../../src/codeclarity_modules/results/result.entity";
 import { addAiScanEndpoint } from "../utils/ai-scan-endpoint";
 import { auditEntries, readAuditLog } from "../utils/audit-log";
@@ -72,15 +75,23 @@ describe("AI scans switch, roles and visibility (integration)", () => {
       endpoint_id: endpoint,
     });
 
-  // A scan started through the API, then moved to the given state as the service would.
+  // A scan row as a start leaves it, then moved to the given state as the service would. Saved
+  // directly, since a project or organization may not hold this many active scans through the API.
   const scanIn = async (
     fields: QueryDeepPartialEntity<AiScan> = {},
   ): Promise<string> => {
-    const res = await start();
-    expect(res.statusCode).toBe(201);
-    const id = res.json().id as string;
-    if (Object.keys(fields).length > 0) await scans().update(id, fields);
-    return id;
+    const saved = await scans().save({
+      organization: { id: admin.organization.id },
+      project: { id: projectId },
+      created_by: { id: moderator.user.id },
+      mode: AiScanMode.COMPANION,
+      endpoint_row: { id: endpointId },
+      endpoint: { id: endpointId, name: "Lab Ollama", kind: "ollama" },
+      status: AiScanStatus.QUEUED,
+      created_on: new Date(),
+    });
+    if (Object.keys(fields).length > 0) await scans().update(saved.id, fields);
+    return saved.id;
   };
 
   const issueToken = async (): Promise<string> => {
@@ -395,7 +406,8 @@ describe("AI scans switch, roles and visibility (integration)", () => {
 
     it("records a start and a stop at Low with the actor", async () => {
       await switchTo(true);
-      const id = await scanIn({ status: AiScanStatus.RUNNING });
+      const id = (await start()).json().id as string;
+      await scans().update(id, { status: AiScanStatus.RUNNING });
       await testHelper.makeAuthenticatedRequest(
         "POST",
         `${base}/${id}/stop`,

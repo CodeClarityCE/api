@@ -11,7 +11,10 @@ import {
   AiScanStepPublisher,
   type InMemoryAiScanStepPublisher,
 } from "../../src/codeclarity_modules/ai_scans/ai-scan-step-publisher";
-import { AiScanStatus } from "../../src/codeclarity_modules/ai_scans/ai-scans.types";
+import {
+  AiScanMode,
+  AiScanStatus,
+} from "../../src/codeclarity_modules/ai_scans/ai-scans.types";
 import { Result } from "../../src/codeclarity_modules/results/result.entity";
 import { addAiScanEndpoint } from "../utils/ai-scan-endpoint";
 import { auditEntries } from "../utils/audit-log";
@@ -486,21 +489,30 @@ describe("AI scan endpoints (integration)", () => {
     it("stops the active scans of a deleted endpoint with the reason", async () => {
       const id = await create();
       const other = await create({ name: "Other" });
-      const ids: string[] = [];
-      for (let i = 0; i < 4; i++) ids.push((await start(id)).json().id);
-      const [queued, running, waiting, ended] = ids as [
-        string,
-        string,
-        string,
-        string,
-      ];
-      const untouched = (await start(other)).json().id as string;
-      await scans().update(running, { status: AiScanStatus.RUNNING });
-      await scans().update(waiting, {
+      // Saved directly: a project may hold only one active scan through the API.
+      const scanOn = async (
+        endpoint: string,
+        fields: Partial<AiScan> = {},
+      ): Promise<string> =>
+        (
+          await scans().save({
+            organization: { id: admin.organization.id },
+            project: { id: projectId },
+            mode: AiScanMode.COMPANION,
+            endpoint_row: { id: endpoint },
+            status: AiScanStatus.QUEUED,
+            created_on: new Date(),
+            ...fields,
+          })
+        ).id;
+      const queued = await scanOn(id);
+      const running = await scanOn(id, { status: AiScanStatus.RUNNING });
+      const waiting = await scanOn(id, {
         status: AiScanStatus.WAITING_FOR_USER,
         step_seq: 4,
       });
-      await scans().update(ended, { status: AiScanStatus.FINISHED });
+      const ended = await scanOn(id, { status: AiScanStatus.FINISHED });
+      const untouched = await scanOn(other);
       const publisher = testHelper
         .getApp()
         .get<InMemoryAiScanStepPublisher>(AiScanStepPublisher);
