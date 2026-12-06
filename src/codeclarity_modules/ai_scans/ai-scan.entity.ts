@@ -105,4 +105,38 @@ export class AiScan {
 
   @Column({ type: "timestamptz", nullable: true })
   heartbeat_at!: Date | null;
+
+  // Time spent inside steps; waiting at a checkpoint does not count toward the 48 h cap.
+  @ApiProperty()
+  @Expose()
+  @Column({
+    type: "bigint",
+    default: 0,
+    transformer: {
+      to: (value: number | undefined) => value,
+      from: (value: string | null) => (value === null ? 0 : Number(value)),
+    },
+  })
+  running_ms!: number;
+
+  // Why the scan stopped: by a user, the time cap, and later reasons.
+  @ApiProperty({ required: false, nullable: true })
+  @Expose()
+  @Column({ type: "varchar", length: 200, nullable: true })
+  stop_reason!: string | null;
+
+  @ManyToOne("User", { nullable: true, onDelete: "SET NULL" })
+  stopped_by?: Relation<User> | null;
+
+  // Claims of the step in flight; the service drops a duplicate while a claim is alive.
+  @Column({ type: "integer", default: 0 })
+  step_attempt!: number;
+
+  // When the service's reaper last republished a quiet step.
+  @Column({ type: "timestamptz", nullable: true })
+  requeued_at!: Date | null;
+
+  // Duration of each model-driven step, for the progress estimate.
+  @Column({ type: "jsonb", default: () => "'[]'" })
+  probe_ms!: number[];
 }

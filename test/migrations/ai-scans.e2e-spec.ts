@@ -3,7 +3,14 @@ import { join } from "path";
 import { Client } from "pg";
 import { DataSource, type MigrationInterface } from "typeorm";
 
-import { AddAiScans1797033600000 as Migration } from "../../src/migrations/codeclarity/1797033600000-AddAiScans";
+import { AddAiScans1797033600000 } from "../../src/migrations/codeclarity/1797033600000-AddAiScans";
+import { AddAiScanRecovery1842825600000 } from "../../src/migrations/codeclarity/1842825600000-AddAiScanRecovery";
+
+// The AI scan migrations, oldest first.
+const AI_SCAN_MIGRATIONS = [
+  AddAiScans1797033600000,
+  AddAiScanRecovery1842825600000,
+];
 
 const connection = {
   host: process.env["TEST_PG_HOST"] ?? "localhost",
@@ -43,7 +50,9 @@ describe("AI scans migration", () => {
 
   const run = async (step: "up" | "down"): Promise<void> => {
     const runner = source.createQueryRunner();
-    await new Migration()[step](runner);
+    const order =
+      step === "up" ? AI_SCAN_MIGRATIONS : [...AI_SCAN_MIGRATIONS].reverse();
+    for (const Migration of order) await new Migration()[step](runner);
     await runner.release();
   };
 
