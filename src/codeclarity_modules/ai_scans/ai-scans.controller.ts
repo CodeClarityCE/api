@@ -18,6 +18,7 @@ import {
 import { AiScanView } from "./ai-scan.entity";
 import { AiScanCheckpoint } from "./ai-scan-checkpoint.entity";
 import {
+  AiScanEndpointUnavailable,
   AiScanNotActive,
   AiScansNotEnabled,
   CheckpointAlreadyAnswered,
@@ -41,7 +42,10 @@ export class AiScansController {
     errors: [NotAuthorized, AiScansNotEnabled],
   })
   @ApiErrorDecorator({ statusCode: 404, errors: [EntityNotFound] })
-  @ApiErrorDecorator({ statusCode: 409, errors: [NoFinishedAnalysis] })
+  @ApiErrorDecorator({
+    statusCode: 409,
+    errors: [NoFinishedAnalysis, AiScanEndpointUnavailable],
+  })
   @Post("")
   async create(
     @AuthUser() user: AuthenticatedUser,

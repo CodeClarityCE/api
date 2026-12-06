@@ -68,6 +68,9 @@ export enum ActionType {
   AiScanFailed = "AiScanFailed",
   AiScansSwitchedOn = "AiScansSwitchedOn",
   AiScansSwitchedOff = "AiScansSwitchedOff",
+  AiScanEndpointCreated = "AiScanEndpointCreated",
+  AiScanEndpointUpdated = "AiScanEndpointUpdated",
+  AiScanEndpointDeleted = "AiScanEndpointDeleted",
 }
 
 /********************************************/
@@ -158,6 +161,9 @@ const actionTypeSeverityMapping = new Map<ActionType, ActionSeverity>([
   [ActionType.AiScanFailed, ActionSeverity.Low],
   [ActionType.AiScansSwitchedOn, ActionSeverity.Medium],
   [ActionType.AiScansSwitchedOff, ActionSeverity.Medium],
+  [ActionType.AiScanEndpointCreated, ActionSeverity.Medium],
+  [ActionType.AiScanEndpointUpdated, ActionSeverity.Medium],
+  [ActionType.AiScanEndpointDeleted, ActionSeverity.Medium],
 ]);
 
 export function getSeverityOfAction(action: ActionType): ActionSeverity {
@@ -210,6 +216,9 @@ const actionTypeClassMapping = new Map<ActionType, ActionClassType>([
   [ActionType.AiScanFailed, ActionClassType.AiScan],
   [ActionType.AiScansSwitchedOn, ActionClassType.AiScan],
   [ActionType.AiScansSwitchedOff, ActionClassType.AiScan],
+  [ActionType.AiScanEndpointCreated, ActionClassType.AiScan],
+  [ActionType.AiScanEndpointUpdated, ActionClassType.AiScan],
+  [ActionType.AiScanEndpointDeleted, ActionClassType.AiScan],
 ]);
 
 export function getTypeClassOfAction(action: ActionType): ActionClassType {

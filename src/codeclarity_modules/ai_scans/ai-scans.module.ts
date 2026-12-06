@@ -7,6 +7,9 @@ import { Result } from "src/codeclarity_modules/results/result.entity";
 
 import { AiScan } from "./ai-scan.entity";
 import { AiScanCheckpoint } from "./ai-scan-checkpoint.entity";
+import { AiScanEndpoint } from "./ai-scan-endpoint.entity";
+import { AiScanEndpointsController } from "./ai-scan-endpoints.controller";
+import { AiScanEndpointsService } from "./ai-scan-endpoints.service";
 import { AiScanFinding } from "./ai-scan-finding.entity";
 import { AiScanFindingReview } from "./ai-scan-finding-review.entity";
 import { AiScanFindingsController } from "./ai-scan-findings.controller";
@@ -24,6 +27,7 @@ import { RabbitMqAiScanStepPublisher } from "./rabbitmq-ai-scan-step-publisher";
       [
         AiScan,
         AiScanCheckpoint,
+        AiScanEndpoint,
         AiScanFinding,
         AiScanFindingReview,
         Analysis,
@@ -34,10 +38,15 @@ import { RabbitMqAiScanStepPublisher } from "./rabbitmq-ai-scan-step-publisher";
   ],
   providers: [
     AiScansService,
+    AiScanEndpointsService,
     AiScanFindingsService,
     AiScanSweep,
     { provide: AiScanStepPublisher, useClass: RabbitMqAiScanStepPublisher },
   ],
-  controllers: [AiScansController, AiScanFindingsController],
+  controllers: [
+    AiScansController,
+    AiScanEndpointsController,
+    AiScanFindingsController,
+  ],
 })
 export class AiScansModule {}

@@ -13,6 +13,7 @@ import {
 } from "../../src/codeclarity_modules/ai_scans/ai-scan-step-publisher";
 import { AiScanStatus } from "../../src/codeclarity_modules/ai_scans/ai-scans.types";
 import { Result } from "../../src/codeclarity_modules/results/result.entity";
+import { addAiScanEndpoint } from "../utils/ai-scan-endpoint";
 import { testHelper, type TestUser } from "../utils/integration-test-helper";
 
 describe("AI scans (integration)", () => {
@@ -20,6 +21,7 @@ describe("AI scans (integration)", () => {
   let member: TestUser;
   let projectId: string;
   let base: string;
+  let endpointId: string;
 
   // A finished analysis of a JavaScript project carries a js-sbom result.
   const analysis = async (
@@ -92,6 +94,7 @@ describe("AI scans (integration)", () => {
     );
     projectId = created.json().id;
     base = `/org/${moderator.organization.id}/projects/${projectId}/ai_scans`;
+    endpointId = (await addAiScanEndpoint(moderator.organization.id)).id;
   });
 
   it("queues a companion scan at the latest finished analysis", async () => {
@@ -103,7 +106,7 @@ describe("AI scans (integration)", () => {
       "POST",
       base,
       moderator.accessToken,
-      { mode: "companion" },
+      { mode: "companion", endpoint_id: endpointId },
     );
     expect(res.statusCode).toBe(201);
     const scan = await testHelper
@@ -127,6 +130,7 @@ describe("AI scans (integration)", () => {
         moderator.accessToken,
         {
           mode: "companion",
+          endpoint_id: endpointId,
         },
       )
     ).json();
@@ -161,6 +165,7 @@ describe("AI scans (integration)", () => {
       member.accessToken,
       {
         mode: "companion",
+        endpoint_id: endpointId,
       },
     );
     expect(res.statusCode).toBe(403);
@@ -174,6 +179,7 @@ describe("AI scans (integration)", () => {
       moderator.accessToken,
       {
         mode: "companion",
+        endpoint_id: endpointId,
       },
     );
     expect(res.statusCode).toBe(409);
@@ -186,7 +192,7 @@ describe("AI scans (integration)", () => {
       "POST",
       base,
       moderator.accessToken,
-      { mode: "companion" },
+      { mode: "companion", endpoint_id: endpointId },
     );
     expect(res.statusCode).toBe(409);
     expect(res.json().error_code).toBe("NotJavaScriptProject");
@@ -198,7 +204,7 @@ describe("AI scans (integration)", () => {
       "POST",
       base,
       moderator.accessToken,
-      { mode: "unattended" },
+      { mode: "unattended", endpoint_id: endpointId },
     );
     expect(res.statusCode).toBe(201);
     const scan = await testHelper
@@ -215,7 +221,7 @@ describe("AI scans (integration)", () => {
       "POST",
       base,
       moderator.accessToken,
-      { mode: "smoke" },
+      { mode: "smoke", endpoint_id: endpointId },
     );
     expect(res.statusCode).toBe(400);
   });
@@ -238,7 +244,7 @@ describe("AI scans (integration)", () => {
         "POST",
         base,
         moderator.accessToken,
-        { mode: "companion" },
+        { mode: "companion", endpoint_id: endpointId },
       );
       const id = res.json().id as string;
       if (Object.keys(fields).length > 0) await scans().update(id, fields);

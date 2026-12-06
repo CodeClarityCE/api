@@ -5,6 +5,7 @@ import { DataSource, type MigrationInterface } from "typeorm";
 
 import { AddAiScans1797033600000 } from "../../src/migrations/codeclarity/1797033600000-AddAiScans";
 import { AddAiScanFindingReviews1841356800000 } from "../../src/migrations/codeclarity/1841356800000-AddAiScanFindingReviews";
+import { AddAiScanEndpoints1841702400000 } from "../../src/migrations/codeclarity/1841702400000-AddAiScanEndpoints";
 import { AddAiScanPipeline1842739200000 } from "../../src/migrations/codeclarity/1842739200000-AddAiScanPipeline";
 import { AddAiScanRecovery1842825600000 } from "../../src/migrations/codeclarity/1842825600000-AddAiScanRecovery";
 
@@ -12,6 +13,7 @@ import { AddAiScanRecovery1842825600000 } from "../../src/migrations/codeclarity
 const AI_SCAN_MIGRATIONS = [
   AddAiScans1797033600000,
   AddAiScanFindingReviews1841356800000,
+  AddAiScanEndpoints1841702400000,
   AddAiScanPipeline1842739200000,
   AddAiScanRecovery1842825600000,
 ];
