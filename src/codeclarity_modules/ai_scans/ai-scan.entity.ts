@@ -143,6 +143,12 @@ export class AiScan {
   // The service's companion pipeline state; never sent to clients.
   @Column({ type: "jsonb", nullable: true })
   pipeline!: Record<string, unknown> | null;
+  // When the service's reaper deleted the record and source archive; rows and findings stay.
+  @ApiProperty({ required: false, nullable: true })
+  @Expose()
+  @Column({ type: "timestamptz", nullable: true })
+  record_deleted_at!: Date | null;
+
   // When the ended scan's findings took earlier reviews and New marks, and its starter was told.
   @Column({ type: "timestamptz", nullable: true })
   findings_matched_on!: Date | null;

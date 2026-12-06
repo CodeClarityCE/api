@@ -2,6 +2,7 @@ import {
   createCipheriv,
   createDecipheriv,
   createHash,
+  createHmac,
   randomBytes,
 } from "crypto";
 import { readFileSync } from "fs";
@@ -79,6 +80,12 @@ export class SecretsCipher {
       nonce: nonce.toString("base64"),
       ciphertext: body.toString("base64"),
     };
+  }
+
+  // HMAC-SHA256 of message under a subkey derived for purpose, so signatures never reuse the key itself.
+  sign(purpose: string, message: string): string {
+    const subkey = createHmac("sha256", this.key).update(purpose).digest();
+    return createHmac("sha256", subkey).update(message).digest("hex");
   }
 
   decrypt(value: EncryptedSecret, context: string): string {

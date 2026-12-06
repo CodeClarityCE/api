@@ -11,6 +11,7 @@ import { AiScanFinding } from "./ai-scan-finding.entity";
 import { AiScanFindingReview } from "./ai-scan-finding-review.entity";
 import { AiScanFindingsController } from "./ai-scan-findings.controller";
 import { AiScanFindingsService } from "./ai-scan-findings.service";
+import { AiScanRecordFetcher } from "./ai-scan-record-fetcher";
 import { AiScanStepPublisher } from "./ai-scan-step-publisher";
 import { AiScanSweep } from "./ai-scan-sweep";
 import { AiScansController } from "./ai-scans.controller";
@@ -36,6 +37,7 @@ import { RabbitMqAiScanStepPublisher } from "./rabbitmq-ai-scan-step-publisher";
     AiScansService,
     AiScanFindingsService,
     AiScanSweep,
+    AiScanRecordFetcher,
     { provide: AiScanStepPublisher, useClass: RabbitMqAiScanStepPublisher },
   ],
   controllers: [AiScansController, AiScanFindingsController],
