@@ -25,7 +25,10 @@ import { CodeClarityLogger } from "src/services/logger.service";
 import { EntityNotFound, NotAuthorized } from "src/types/error.types";
 
 import { AiScan, AiScanView } from "./ai-scan.entity";
-import { AiScanCheckpoint } from "./ai-scan-checkpoint.entity";
+import {
+  AiScanCheckpoint,
+  AiScanCheckpointView,
+} from "./ai-scan-checkpoint.entity";
 import { AiScanFinding } from "./ai-scan-finding.entity";
 import { hiddenBehind } from "./ai-scan-finding-view";
 import { AiScanStepPublisher } from "./ai-scan-step-publisher";
@@ -290,13 +293,24 @@ export class AiScansService {
     projectId: string,
     scanId: string,
     user: AuthenticatedUser,
-  ): Promise<AiScanCheckpoint[]> {
+  ): Promise<AiScanCheckpointView[]> {
     await this.authorize(orgId, projectId, user, MemberRole.USER);
     await this.find(orgId, projectId, scanId);
-    return this.checkpoints.find({
+    const rows = await this.checkpoints.find({
       where: { scan: { id: scanId } },
+      relations: { answered_by: true },
       order: { seq: "ASC" },
     });
+    return rows.map((cp) =>
+      Object.assign(new AiScanCheckpointView(), cp, {
+        answered_by: cp.answered_by
+          ? {
+              id: cp.answered_by.id,
+              name: `${cp.answered_by.first_name} ${cp.answered_by.last_name}`,
+            }
+          : null,
+      }),
+    );
   }
 
   /**
