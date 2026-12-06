@@ -2,6 +2,7 @@ import { Module } from "@nestjs/common";
 import { TypeOrmModule } from "@nestjs/typeorm";
 
 import { Analysis } from "src/base_modules/analyses/analysis.entity";
+import { OrganizationsModule } from "src/base_modules/organizations/organizations.module";
 import { Result } from "src/codeclarity_modules/results/result.entity";
 
 import { AiScan } from "./ai-scan.entity";
@@ -18,6 +19,7 @@ import { RabbitMqAiScanStepPublisher } from "./rabbitmq-ai-scan-step-publisher";
 
 @Module({
   imports: [
+    OrganizationsModule,
     TypeOrmModule.forFeature(
       [
         AiScan,

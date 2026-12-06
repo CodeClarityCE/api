@@ -5,6 +5,7 @@ import {
   AnalysisStatus,
 } from "../../src/base_modules/analyses/analysis.entity";
 import { MemberRole } from "../../src/base_modules/organizations/memberships/orgMembership.types";
+import { Organization } from "../../src/base_modules/organizations/organization.entity";
 import { AiScan } from "../../src/codeclarity_modules/ai_scans/ai-scan.entity";
 import {
   AiScanStepPublisher,
@@ -55,16 +56,13 @@ describe("AI scans (integration)", () => {
   };
 
   beforeAll(async () => {
-    process.env["AI_SCANS_PREVIEW"] = "true";
     await testHelper.setupTestApp();
   });
   afterAll(async () => {
-    delete process.env["AI_SCANS_PREVIEW"];
     await testHelper.teardownTestApp();
   });
 
   beforeEach(async () => {
-    process.env["AI_SCANS_PREVIEW"] = "true";
     await testHelper.cleanDatabase();
     moderator = await testHelper.createTestUser({
       email: "moderator@ai-scans.test",
@@ -74,6 +72,10 @@ describe("AI scans (integration)", () => {
       orgName: "AI Scan Org",
       role: MemberRole.MODERATOR,
     });
+    await testHelper
+      .getDataSource()
+      .getRepository(Organization)
+      .update(moderator.organization.id, { ai_scans_enabled: true });
     member = await testHelper.createTestUser({
       email: "member@ai-scans.test",
       password: "MemberPassword123!",
@@ -216,17 +218,6 @@ describe("AI scans (integration)", () => {
       { mode: "smoke" },
     );
     expect(res.statusCode).toBe(400);
-  });
-
-  it("hides everything while the preview is off", async () => {
-    delete process.env["AI_SCANS_PREVIEW"];
-    const res = await testHelper.makeAuthenticatedRequest(
-      "GET",
-      base,
-      moderator.accessToken,
-    );
-    expect(res.statusCode).toBe(403);
-    expect(res.json().error_code).toBe("AiScansNotEnabled");
   });
 
   describe("stop", () => {
