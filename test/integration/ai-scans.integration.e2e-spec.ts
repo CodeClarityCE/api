@@ -4,6 +4,11 @@ import {
 } from "../../src/base_modules/analyses/analysis.entity";
 import { MemberRole } from "../../src/base_modules/organizations/memberships/orgMembership.types";
 import { AiScan } from "../../src/codeclarity_modules/ai_scans/ai-scan.entity";
+import {
+  AiScanStepPublisher,
+  type InMemoryAiScanStepPublisher,
+} from "../../src/codeclarity_modules/ai_scans/ai-scan-step-publisher";
+import { AiScanStatus } from "../../src/codeclarity_modules/ai_scans/ai-scans.types";
 import { Result } from "../../src/codeclarity_modules/results/result.entity";
 import { testHelper, type TestUser } from "../utils/integration-test-helper";
 
@@ -205,6 +210,122 @@ describe("AI scans (integration)", () => {
     );
     expect(res.statusCode).toBe(403);
     expect(res.json().error_code).toBe("AiScansNotEnabled");
+  });
+
+  describe("stop", () => {
+    const published = (): InMemoryAiScanStepPublisher =>
+      testHelper
+        .getApp()
+        .get<AiScanStepPublisher, InMemoryAiScanStepPublisher>(
+          AiScanStepPublisher,
+        );
+    const scans = () => testHelper.getDataSource().getRepository(AiScan);
+
+    // A scan in the given state, as the service would have left it.
+    const scanIn = async (fields: Partial<AiScan>): Promise<string> => {
+      await analysis(AnalysisStatus.COMPLETED, new Date());
+      const res = await testHelper.makeAuthenticatedRequest(
+        "POST",
+        base,
+        moderator.accessToken,
+        { mode: "companion" },
+      );
+      const id = res.json().id as string;
+      if (Object.keys(fields).length > 0) await scans().update(id, fields);
+      return id;
+    };
+    const stop = (id: string, token = moderator.accessToken) =>
+      testHelper.makeAuthenticatedRequest("POST", `${base}/${id}/stop`, token);
+
+    beforeEach(() => {
+      published().published.length = 0;
+    });
+
+    it("ends a queued scan at once", async () => {
+      const id = await scanIn({});
+      const res = await stop(id);
+      expect(res.statusCode).toBe(201);
+      const scan = await scans().findOneOrFail({
+        where: { id },
+        relations: { stopped_by: true },
+      });
+      expect(scan.status).toBe("stopped");
+      expect(scan.ended_on).not.toBeNull();
+      expect(scan.stop_reason).toBe("Stopped by a user.");
+      expect(scan.stopped_by?.id).toBe(moderator.user.id);
+      expect(published().published).toHaveLength(0);
+    });
+
+    it("asks a running scan to stop and leaves the rest to the service", async () => {
+      const id = await scanIn({
+        status: AiScanStatus.RUNNING,
+        step_seq: 3,
+        next_step: { kind: "probe" },
+      });
+      expect((await stop(id)).statusCode).toBe(201);
+      const scan = await scans().findOneByOrFail({ id });
+      expect(scan).toMatchObject({
+        status: "running",
+        stop_requested: true,
+        step_seq: 3,
+        stop_reason: "Stopped by a user.",
+      });
+      expect(published().published).toHaveLength(0);
+    });
+
+    it("hands a waiting scan the stop step", async () => {
+      const id = await scanIn({
+        status: AiScanStatus.WAITING_FOR_USER,
+        step_seq: 5,
+        next_step: null,
+        step_attempt: 2,
+      });
+      expect((await stop(id)).statusCode).toBe(201);
+      const scan = await scans().findOneByOrFail({ id });
+      expect(scan).toMatchObject({
+        status: "running",
+        step_seq: 6,
+        next_step: { kind: "stop" },
+        stage: "stop",
+        stop_requested: true,
+        step_attempt: 0,
+      });
+      expect(scan.heartbeat_at).not.toBeNull();
+      expect(published().published).toEqual([{ scanId: id, seq: 6 }]);
+    });
+
+    it("refuses a scan that already ended", async () => {
+      const id = await scanIn({ status: AiScanStatus.FINISHED });
+      const res = await stop(id);
+      expect(res.statusCode).toBe(409);
+      expect(res.json().error_code).toBe("AiScanNotActive");
+    });
+
+    it("refuses a USER", async () => {
+      const id = await scanIn({});
+      expect((await stop(id, member.accessToken)).statusCode).toBe(403);
+      expect((await scans().findOneByOrFail({ id })).status).toBe("queued");
+    });
+
+    it("shows why and how long a scan ran", async () => {
+      const id = await scanIn({
+        status: AiScanStatus.STOPPED,
+        running_ms: 4000,
+        stop_reason: "Time cap reached: 48 hours of running.",
+        progress: { stage: "stop", probesDone: 2 },
+      });
+      const one = await testHelper.makeAuthenticatedRequest(
+        "GET",
+        `${base}/${id}`,
+        member.accessToken,
+      );
+      expect(one.json().data).toMatchObject({
+        running_ms: 4000,
+        stop_reason: "Time cap reached: 48 hours of running.",
+        progress: { stage: "stop", probesDone: 2 },
+      });
+      expect(one.json().data).not.toHaveProperty("step_attempt");
+    });
   });
 
   it("returns 404 for a scan of another project", async () => {

@@ -23,7 +23,7 @@ export class ProjectRowsService {
 
   /**
    * Cancel running analyses, then remove projects with their analyses, policy
-   * links, results and files, and detach them from the org, all or nothing.
+   * links, results, files and AI scans, and detach them from the org, all or nothing.
    * @param manager Runs in the caller's transaction when given.
    */
   async deleteRows(
@@ -43,6 +43,10 @@ export class ProjectRowsService {
       );
     await this.deleteAnalyses(analysisIds, manager);
     await this.fileRepository.deleteByProjectIds(projectIds, manager);
+    // Slices, hypotheses, findings and checkpoints cascade with the scan
+    await manager.query(`DELETE FROM ai_scan WHERE "projectId" = ANY($1)`, [
+      projectIds,
+    ]);
     await this.projectsRepository.detachFromOrganization(
       orgId,
       projectIds,

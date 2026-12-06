@@ -3,6 +3,17 @@ import { join } from "path";
 import { Client } from "pg";
 import { DataSource, type MigrationInterface } from "typeorm";
 
+import { AddAiScans1797033600000 } from "../../src/migrations/codeclarity/1797033600000-AddAiScans";
+import { AddAiScanFindingReviews1841356800000 } from "../../src/migrations/codeclarity/1841356800000-AddAiScanFindingReviews";
+import { AddAiScanRecovery1842825600000 } from "../../src/migrations/codeclarity/1842825600000-AddAiScanRecovery";
+
+// The AI scan migrations, oldest first.
+const AI_SCAN_MIGRATIONS = [
+  AddAiScans1797033600000,
+  AddAiScanFindingReviews1841356800000,
+  AddAiScanRecovery1842825600000,
+];
+
 const connection = {
   host: process.env["TEST_PG_HOST"] ?? "localhost",
   port: parseInt(process.env["TEST_PG_PORT"] ?? "5432", 10),
@@ -39,13 +50,11 @@ function migrations(): (new () => MigrationInterface)[] {
 describe("AI scans migration", () => {
   let source: DataSource;
 
-  // Applies the AI scan migrations in order, or reverts them newest first.
   const run = async (step: "up" | "down"): Promise<void> => {
-    const ours = migrations().filter((m) => /AiScan/.test(m.name));
     const runner = source.createQueryRunner();
-    for (const M of step === "up" ? ours : [...ours].reverse()) {
-      await new M()[step](runner);
-    }
+    const order =
+      step === "up" ? AI_SCAN_MIGRATIONS : [...AI_SCAN_MIGRATIONS].reverse();
+    for (const Migration of order) await new Migration()[step](runner);
     await runner.release();
   };
 

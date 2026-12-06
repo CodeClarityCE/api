@@ -16,7 +16,11 @@ import {
 } from "src/types/error.types";
 
 import { AiScanView } from "./ai-scan.entity";
-import { AiScansNotEnabled, NoFinishedAnalysis } from "./ai-scans.errors";
+import {
+  AiScanNotActive,
+  AiScansNotEnabled,
+  NoFinishedAnalysis,
+} from "./ai-scans.errors";
 import { AiScansService } from "./ai-scans.service";
 import { AiScanCreateBody } from "./ai-scans.types";
 
@@ -78,5 +82,27 @@ export class AiScansController {
     @Param("ai_scan_id") scanId: string,
   ): Promise<TypedResponse<AiScanView>> {
     return { data: await this.service.view(orgId, projectId, scanId, user) };
+  }
+
+  @ApiTags("AI scans")
+  @ApiOperation({
+    description:
+      "Stop an AI scan: a queued scan ends at once; a running one ends its current probe, then checks the findings so far.",
+  })
+  @ApiErrorDecorator({ statusCode: 401, errors: [NotAuthenticated] })
+  @ApiErrorDecorator({
+    statusCode: 403,
+    errors: [NotAuthorized, AiScansNotEnabled],
+  })
+  @ApiErrorDecorator({ statusCode: 404, errors: [EntityNotFound] })
+  @ApiErrorDecorator({ statusCode: 409, errors: [AiScanNotActive] })
+  @Post(":ai_scan_id/stop")
+  async stop(
+    @AuthUser() user: AuthenticatedUser,
+    @Param("org_id") orgId: string,
+    @Param("project_id") projectId: string,
+    @Param("ai_scan_id") scanId: string,
+  ): Promise<void> {
+    await this.service.stop(orgId, projectId, scanId, user);
   }
 }
