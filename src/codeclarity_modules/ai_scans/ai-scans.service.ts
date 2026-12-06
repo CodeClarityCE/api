@@ -8,6 +8,8 @@ import {
   AnalysisStatus,
 } from "src/base_modules/analyses/analysis.entity";
 import { AuthenticatedUser } from "src/base_modules/auth/auth.types";
+import { OrganizationLoggerService } from "src/base_modules/organizations/log/organizationLogger.service";
+import { ActionType } from "src/base_modules/organizations/log/orgAuditLog.types";
 import { MemberRole } from "src/base_modules/organizations/memberships/orgMembership.types";
 import {
   IntegrationProvider,
@@ -15,11 +17,12 @@ import {
 } from "src/base_modules/projects/project.entity";
 import {
   MembershipsRepository,
+  OrganizationsRepository,
   ProjectsRepository,
 } from "src/base_modules/shared/repositories";
 import { Result } from "src/codeclarity_modules/results/result.entity";
 import { CodeClarityLogger } from "src/services/logger.service";
-import { EntityNotFound } from "src/types/error.types";
+import { EntityNotFound, NotAuthorized } from "src/types/error.types";
 
 import { AiScan, AiScanView } from "./ai-scan.entity";
 import { AiScanCheckpoint } from "./ai-scan-checkpoint.entity";
@@ -60,11 +63,6 @@ const JAVASCRIPT_SBOM_PLUGIN = "js-sbom";
 
 const STOPPED_BY_USER = "Stopped by a user.";
 
-// The preview stays hidden unless the instance turns it on.
-function aiScansEnabled(): boolean {
-  return process.env["AI_SCANS_PREVIEW"] === "true";
-}
-
 @Injectable()
 export class AiScansService {
   private readonly logger = CodeClarityLogger.forService("AiScans");
@@ -72,7 +70,9 @@ export class AiScansService {
   constructor(
     private readonly stepPublisher: AiScanStepPublisher,
     private readonly membershipsRepository: MembershipsRepository,
+    private readonly organizationsRepository: OrganizationsRepository,
     private readonly projectsRepository: ProjectsRepository,
+    private readonly auditLog: OrganizationLoggerService,
     @InjectRepository(AiScan, "codeclarity")
     private readonly scans: Repository<AiScan>,
     @InjectRepository(AiScanCheckpoint, "codeclarity")
@@ -127,7 +127,10 @@ export class AiScansService {
     user: AuthenticatedUser,
     role: MemberRole,
   ): Promise<void> {
-    if (!aiScansEnabled()) throw new AiScansNotEnabled();
+    // Organization tokens only read; the controller's guard refuses them first.
+    if (user.organizationToken && role !== MemberRole.USER) {
+      throw new NotAuthorized();
+    }
     await this.membershipsRepository.hasRequiredRole(orgId, user.userId, role);
     await this.projectsRepository.doesProjectBelongToOrg(projectId, orgId);
   }
@@ -140,6 +143,8 @@ export class AiScansService {
     user: AuthenticatedUser,
   ): Promise<string> {
     await this.authorize(orgId, projectId, user, MemberRole.MODERATOR);
+    const org = await this.organizationsRepository.getOrganizationById(orgId);
+    if (!org.ai_scans_enabled) throw new AiScansNotEnabled();
     const analysis = await this.analyses.findOne({
       where: {
         ...(body.analysis_id ? { id: body.analysis_id } : {}),
@@ -163,6 +168,12 @@ export class AiScansService {
         status: AiScanStatus.QUEUED,
         created_on: new Date(),
       }),
+    );
+    await this.audit(
+      ActionType.AiScanStarted,
+      `The User started a ${body.mode} AI scan of project ${await this.projectName(projectId)}.`,
+      orgId,
+      user,
     );
     return scan.id;
   }
@@ -218,7 +229,7 @@ export class AiScansService {
             { id: scan.id, status: AiScanStatus.QUEUED },
             { ...by, status: AiScanStatus.STOPPED, ended_on: new Date() },
           );
-          if (res.affected) return;
+          if (res.affected) return this.stopped(orgId, projectId, user, true);
           break;
         }
         case AiScanStatus.RUNNING: {
@@ -231,7 +242,7 @@ export class AiScansService {
             },
             by,
           );
-          if (res.affected) return;
+          if (res.affected) return this.stopped(orgId, projectId, user, false);
           break;
         }
         case AiScanStatus.WAITING_FOR_USER: {
@@ -264,7 +275,7 @@ export class AiScansService {
               error: error instanceof Error ? error.message : String(error),
             });
           }
-          return;
+          return this.stopped(orgId, projectId, user, false);
         }
         default:
           throw new AiScanNotActive();
@@ -373,6 +384,36 @@ export class AiScansService {
         error: error instanceof Error ? error.message : String(error),
       });
     }
+  }
+
+  private async audit(
+    action: ActionType,
+    description: string,
+    orgId: string,
+    user: AuthenticatedUser,
+  ): Promise<void> {
+    await this.auditLog.addAuditLog(action, description, orgId, user.userId);
+  }
+
+  private async projectName(projectId: string): Promise<string> {
+    return (await this.projectsRepository.getProjectById(projectId)).name;
+  }
+
+  private async stopped(
+    orgId: string,
+    projectId: string,
+    user: AuthenticatedUser,
+    queued: boolean,
+  ): Promise<void> {
+    const project = await this.projectName(projectId);
+    await this.audit(
+      ActionType.AiScanStopped,
+      queued
+        ? `The User cancelled a queued AI scan of project ${project}.`
+        : `The User stopped an AI scan of project ${project}.`,
+      orgId,
+      user,
+    );
   }
 
   private async find(

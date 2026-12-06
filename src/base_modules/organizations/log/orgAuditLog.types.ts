@@ -23,6 +23,7 @@ export enum ActionClassType {
   Analyzer = "Analyzer",
   Analysis = "Analysis",
   Organization = "Organization",
+  AiScan = "AiScan",
   Unkown = "Unkown",
 }
 
@@ -62,6 +63,11 @@ export enum ActionType {
   ExceptionEdited = "ExceptionEdited",
   ExceptionRevoked = "ExceptionRevoked",
   ExceptionExpired = "ExceptionExpired",
+  AiScanStarted = "AiScanStarted",
+  AiScanStopped = "AiScanStopped",
+  AiScanFailed = "AiScanFailed",
+  AiScansSwitchedOn = "AiScansSwitchedOn",
+  AiScansSwitchedOff = "AiScansSwitchedOff",
 }
 
 /********************************************/
@@ -147,6 +153,11 @@ const actionTypeSeverityMapping = new Map<ActionType, ActionSeverity>([
   [ActionType.ExceptionEdited, ActionSeverity.Medium],
   [ActionType.ExceptionRevoked, ActionSeverity.Medium],
   [ActionType.ExceptionExpired, ActionSeverity.Medium],
+  [ActionType.AiScanStarted, ActionSeverity.Low],
+  [ActionType.AiScanStopped, ActionSeverity.Low],
+  [ActionType.AiScanFailed, ActionSeverity.Low],
+  [ActionType.AiScansSwitchedOn, ActionSeverity.Medium],
+  [ActionType.AiScansSwitchedOff, ActionSeverity.Medium],
 ]);
 
 export function getSeverityOfAction(action: ActionType): ActionSeverity {
@@ -194,6 +205,11 @@ const actionTypeClassMapping = new Map<ActionType, ActionClassType>([
   [ActionType.ExceptionEdited, ActionClassType.Organization],
   [ActionType.ExceptionRevoked, ActionClassType.Organization],
   [ActionType.ExceptionExpired, ActionClassType.Organization],
+  [ActionType.AiScanStarted, ActionClassType.AiScan],
+  [ActionType.AiScanStopped, ActionClassType.AiScan],
+  [ActionType.AiScanFailed, ActionClassType.AiScan],
+  [ActionType.AiScansSwitchedOn, ActionClassType.AiScan],
+  [ActionType.AiScansSwitchedOff, ActionClassType.AiScan],
 ]);
 
 export function getTypeClassOfAction(action: ActionType): ActionClassType {

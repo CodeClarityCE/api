@@ -85,6 +85,12 @@ export class Organization {
   @Column({ default: false })
   service_level_targets_enabled!: boolean;
 
+  /** Whether members may start AI scans (preview); ADMINs switch it */
+  @ApiProperty()
+  @Expose()
+  @Column({ default: false })
+  ai_scans_enabled!: boolean;
+
   /** Days allowed per severity; null means no target for that severity */
   @ApiProperty()
   @Expose()

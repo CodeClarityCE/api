@@ -57,17 +57,14 @@ describe("AI scan checkpoints (integration)", () => {
     );
 
   beforeAll(async () => {
-    process.env["AI_SCANS_PREVIEW"] = "true";
     await testHelper.setupTestApp();
   });
   afterAll(async () => {
-    delete process.env["AI_SCANS_PREVIEW"];
     await testHelper.teardownTestApp();
   });
 
   // A scan waiting at a triage checkpoint, as the service leaves it.
   beforeEach(async () => {
-    process.env["AI_SCANS_PREVIEW"] = "true";
     published().published.length = 0;
     await testHelper.cleanDatabase();
     moderator = await testHelper.createTestUser({

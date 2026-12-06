@@ -1,7 +1,7 @@
 import { PublicAPIError } from "src/types/error.types";
 
 const errorMessages = {
-  AiScansNotEnabled: "AI scans are not enabled on this instance.",
+  AiScansNotEnabled: "AI scans are not turned on for this organization.",
   NoFinishedAnalysis:
     "AI scans read the checkout of a finished analysis: run an analysis first.",
   AiScanNotActive: "This AI scan has already ended.",
