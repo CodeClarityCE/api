@@ -57,6 +57,10 @@ export class AiScanCreateBody {
   @IsOptional()
   @IsUUID()
   analysis_id?: string;
+
+  @ApiProperty({ description: "The organization's endpoint the scan runs on." })
+  @IsUUID()
+  endpoint_id!: string;
 }
 
 export class AiScanCheckpointAnswerBody {
