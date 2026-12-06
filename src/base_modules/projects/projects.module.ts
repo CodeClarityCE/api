@@ -3,6 +3,7 @@ import { TypeOrmModule } from "@nestjs/typeorm";
 
 import { Project } from "src/base_modules/projects/project.entity";
 import { RepositoryCache } from "src/base_modules/projects/repositoryCache.entity";
+import { AiScansModule } from "src/codeclarity_modules/ai_scans/ai-scans.module";
 import { ResultsModule } from "src/codeclarity_modules/results/results.module";
 
 import { AnalysesModule } from "../analyses/analyses.module";
@@ -29,6 +30,7 @@ import { ProjectService } from "./projects.service";
     GitlabModule,
     forwardRef(() => AnalysesModule),
     forwardRef(() => ResultsModule),
+    AiScansModule,
     TypeOrmModule.forFeature([Project, RepositoryCache], "codeclarity"),
   ],
   exports: [ProjectService, ProjectMemberService],

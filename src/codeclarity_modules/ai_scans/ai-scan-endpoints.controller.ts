@@ -7,6 +7,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
 } from "@nestjs/common";
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
 
@@ -24,7 +25,10 @@ import {
   NotAuthorized,
 } from "src/types/error.types";
 
+import { AiScanConsentText } from "./ai-scan-consent";
 import {
+  AiScanConsentBody,
+  AiScanConsentView,
   AiScanEndpointCreateBody,
   AiScanEndpointPreflight,
   AiScanEndpointTestResult,
@@ -35,7 +39,9 @@ import {
 } from "./ai-scan-endpoint.types";
 import { AiScanEndpointsService } from "./ai-scan-endpoints.service";
 import {
+  AiScanConsentOutdated,
   AiScanEndpointAddressNotAllowed,
+  AiScanEndpointConsentMissing,
   AiScanEndpointIncomplete,
   AiScanPriceTableRequired,
   AiScanSecretsUnavailable,
@@ -79,6 +85,25 @@ export class AiScanEndpointsController {
 
   @ApiOperation({
     description:
+      "The consent screen's text for a hosted endpoint's model and base URL (ADMIN); send its version back with the consent.",
+  })
+  @APIDocTypedResponseDecorator(AiScanConsentText)
+  @ApiErrorDecorator({ statusCode: 401, errors: [NotAuthenticated] })
+  @ApiErrorDecorator({ statusCode: 403, errors: [NotAuthorized] })
+  @Get("consent_text")
+  async consentText(
+    @AuthUser() user: AuthenticatedUser,
+    @Param("org_id") orgId: string,
+    @Query("model") model?: string,
+    @Query("base_url") baseUrl?: string,
+  ): Promise<TypedResponse<AiScanConsentText>> {
+    return {
+      data: await this.service.consentText(orgId, model, baseUrl, user),
+    };
+  }
+
+  @ApiOperation({
+    description:
       "Add an AI scan endpoint (ADMIN). An Anthropic key is stored encrypted and never returned.",
   })
   @APIDocCreatedResponseDecorator()
@@ -88,6 +113,8 @@ export class AiScanEndpointsController {
       AiScanEndpointAddressNotAllowed,
       AiScanEndpointIncomplete,
       AiScanPriceTableRequired,
+      AiScanEndpointConsentMissing,
+      AiScanConsentOutdated,
     ],
   })
   @ApiErrorDecorator({ statusCode: 503, errors: [AiScanSecretsUnavailable] })
@@ -130,6 +157,8 @@ export class AiScanEndpointsController {
       AiScanEndpointAddressNotAllowed,
       AiScanEndpointIncomplete,
       AiScanPriceTableRequired,
+      AiScanEndpointConsentMissing,
+      AiScanConsentOutdated,
     ],
   })
   @ApiErrorDecorator({ statusCode: 503, errors: [AiScanSecretsUnavailable] })
@@ -178,5 +207,60 @@ export class AiScanEndpointsController {
     @Param("endpoint_id") id: string,
   ): Promise<TypedResponse<AiScanEndpointTestResult>> {
     return { data: await this.service.test(orgId, id, user) };
+  }
+
+  @ApiOperation({
+    description:
+      "Every consent given for a hosted endpoint, newest first (ADMIN).",
+  })
+  @APIDocTypedManyResponseDecorator(AiScanConsentView)
+  @ApiErrorDecorator({ statusCode: 401, errors: [NotAuthenticated] })
+  @ApiErrorDecorator({ statusCode: 403, errors: [NotAuthorized] })
+  @ApiErrorDecorator({ statusCode: 404, errors: [EntityNotFound] })
+  @Get(":endpoint_id/consents")
+  async consents(
+    @AuthUser() user: AuthenticatedUser,
+    @Param("org_id") orgId: string,
+    @Param("endpoint_id") id: string,
+  ): Promise<TypedResponse<AiScanConsentView[]>> {
+    return { data: await this.service.consentHistory(orgId, id, user) };
+  }
+
+  @ApiOperation({
+    description:
+      "Consent to send code to a hosted endpoint as it is now (ADMIN): renews consent, or re-enables the endpoint after a withdrawal.",
+  })
+  @APIDocCreatedResponseDecorator()
+  @ApiErrorDecorator({
+    statusCode: 400,
+    errors: [AiScanEndpointConsentMissing, AiScanConsentOutdated],
+  })
+  @ApiErrorDecorator({ statusCode: 401, errors: [NotAuthenticated] })
+  @ApiErrorDecorator({ statusCode: 403, errors: [NotAuthorized] })
+  @ApiErrorDecorator({ statusCode: 404, errors: [EntityNotFound] })
+  @Post(":endpoint_id/consent")
+  async giveConsent(
+    @AuthUser() user: AuthenticatedUser,
+    @Param("org_id") orgId: string,
+    @Param("endpoint_id") id: string,
+    @Body() body: AiScanConsentBody,
+  ): Promise<CreatedResponse> {
+    return { id: await this.service.giveConsent(orgId, id, body, user) };
+  }
+
+  @ApiOperation({
+    description:
+      'Withdraw consent (ADMIN): the endpoint is disabled and its active scans stop with "Consent withdrawn." Code already sent cannot be recalled.',
+  })
+  @ApiErrorDecorator({ statusCode: 401, errors: [NotAuthenticated] })
+  @ApiErrorDecorator({ statusCode: 403, errors: [NotAuthorized] })
+  @ApiErrorDecorator({ statusCode: 404, errors: [EntityNotFound] })
+  @Delete(":endpoint_id/consent")
+  async withdrawConsent(
+    @AuthUser() user: AuthenticatedUser,
+    @Param("org_id") orgId: string,
+    @Param("endpoint_id") id: string,
+  ): Promise<void> {
+    await this.service.withdrawConsent(orgId, id, user);
   }
 }

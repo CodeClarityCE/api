@@ -8,6 +8,7 @@ import { Result } from "src/codeclarity_modules/results/result.entity";
 import { AiScan } from "./ai-scan.entity";
 import { AiScanCheckpoint } from "./ai-scan-checkpoint.entity";
 import { AiScanEndpoint } from "./ai-scan-endpoint.entity";
+import { AiScanEndpointConsent } from "./ai-scan-endpoint-consent.entity";
 import { AiScanEndpointsController } from "./ai-scan-endpoints.controller";
 import { AiScanEndpointsService } from "./ai-scan-endpoints.service";
 import { AiScanFinding } from "./ai-scan-finding.entity";
@@ -29,6 +30,7 @@ import { RabbitMqAiScanStepPublisher } from "./rabbitmq-ai-scan-step-publisher";
         AiScan,
         AiScanCheckpoint,
         AiScanEndpoint,
+        AiScanEndpointConsent,
         AiScanFinding,
         AiScanFindingReview,
         Analysis,
@@ -45,6 +47,7 @@ import { RabbitMqAiScanStepPublisher } from "./rabbitmq-ai-scan-step-publisher";
     AiScanRecordFetcher,
     { provide: AiScanStepPublisher, useClass: RabbitMqAiScanStepPublisher },
   ],
+  exports: [AiScansService],
   controllers: [
     AiScansController,
     AiScanEndpointsController,

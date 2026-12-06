@@ -33,6 +33,12 @@ const errorMessages = {
     "This endpoint is removed or fails its check: choose another or test it again.",
   AiScanEndpointConsentRequired:
     "Scans on a hosted endpoint need an ADMIN's recorded consent to send code to the provider.",
+  AiScanEndpointConsentMissing:
+    "Saving a hosted endpoint, or changing its kind, model or base URL, needs an ADMIN's consent in the same request.",
+  AiScanConsentOutdated:
+    "The consent text has changed: read it again and consent to the current version.",
+  AiScanHostedNotAllowed:
+    "This project does not allow AI scans on hosted endpoints: choose a local endpoint.",
   AiScanPriceTableRequired:
     "There are no shipped prices for this model: enter its price table.",
   AiScanEndpointIncomplete:
@@ -306,6 +312,48 @@ export class AiScanOrgLimitReached extends PublicAPIError {
       AiScanOrgLimitReached.errorCode,
       AiScanOrgLimitReached.errorMessage,
       AiScanOrgLimitReached.statusCode,
+      cause,
+    );
+  }
+}
+
+export class AiScanEndpointConsentMissing extends PublicAPIError {
+  static readonly errorCode = "AiScanEndpointConsentMissing";
+  static errorMessage = errorMessages[AiScanEndpointConsentMissing.errorCode];
+  static statusCode = 400;
+  constructor(cause?: unknown) {
+    super(
+      AiScanEndpointConsentMissing.errorCode,
+      AiScanEndpointConsentMissing.errorMessage,
+      AiScanEndpointConsentMissing.statusCode,
+      cause,
+    );
+  }
+}
+
+export class AiScanConsentOutdated extends PublicAPIError {
+  static readonly errorCode = "AiScanConsentOutdated";
+  static errorMessage = errorMessages[AiScanConsentOutdated.errorCode];
+  static statusCode = 400;
+  constructor(cause?: unknown) {
+    super(
+      AiScanConsentOutdated.errorCode,
+      AiScanConsentOutdated.errorMessage,
+      AiScanConsentOutdated.statusCode,
+      cause,
+    );
+  }
+}
+
+export class AiScanHostedNotAllowed extends PublicAPIError {
+  static readonly errorCode = "AiScanHostedNotAllowed";
+  static errorMessage = errorMessages[AiScanHostedNotAllowed.errorCode];
+  static statusCode = 409;
+  constructor(cause?: unknown) {
+    super(
+      AiScanHostedNotAllowed.errorCode,
+      AiScanHostedNotAllowed.errorMessage,
+      AiScanHostedNotAllowed.statusCode,
       cause,
     );
   }

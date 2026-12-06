@@ -1,7 +1,13 @@
 import { Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import type { Readable } from "stream";
-import { EntityManager, In, IsNull, Repository } from "typeorm";
+import {
+  EntityManager,
+  FindOptionsWhere,
+  In,
+  IsNull,
+  Repository,
+} from "typeorm";
 import type { QueryDeepPartialEntity } from "typeorm/query-builder/QueryPartialEntity";
 
 import {
@@ -26,17 +32,20 @@ import { Result } from "src/codeclarity_modules/results/result.entity";
 import { CodeClarityLogger } from "src/services/logger.service";
 import { EntityNotFound, NotAuthorized } from "src/types/error.types";
 
-import { AiScan, AiScanView } from "./ai-scan.entity";
+import { AiScan, AiScanConsentSummary, AiScanView } from "./ai-scan.entity";
 import {
   AiScanCheckpoint,
   AiScanCheckpointView,
 } from "./ai-scan-checkpoint.entity";
 import { AiScanEndpoint } from "./ai-scan-endpoint.entity";
 import {
+  AiScanConsentState,
   AiScanEndpointKind,
   AiScanEndpointStatus,
   type PriceTable,
 } from "./ai-scan-endpoint.types";
+import { AiScanEndpointConsent } from "./ai-scan-endpoint-consent.entity";
+import { consentState, latestConsents } from "./ai-scan-endpoint-consents";
 import { AiScanFinding } from "./ai-scan-finding.entity";
 import { hiddenBehind } from "./ai-scan-finding-view";
 import { AiScanRecordFetcher } from "./ai-scan-record-fetcher";
@@ -45,6 +54,7 @@ import {
   type ActiveAiScan,
   AiScanEndpointConsentRequired,
   AiScanEndpointUnavailable,
+  AiScanHostedNotAllowed,
   AiScanNotActive,
   AiScanOrgLimitReached,
   AiScanProjectBusy,
@@ -82,6 +92,9 @@ const JAVASCRIPT_SBOM_PLUGIN = "js-sbom";
 
 const STOPPED_BY_USER = "Stopped by a user.";
 
+/** The reason a project's hosted scans stop when it no longer allows them. */
+export const HOSTED_NOT_ALLOWED = "Not allowed for this project.";
+
 // Serialises scan starts per organization, with the organization's id as the second key.
 const CREATE_LOCK = 520_001;
 
@@ -110,6 +123,12 @@ interface FrozenEndpoint {
   priceTable?: PriceTable;
   maxCostPerScanUsd?: number;
   consentId?: string;
+}
+
+// The consent a hosted scan pinned at start, if any.
+function pinnedConsentId(scan: AiScan): string | null {
+  const id = scan.endpoint?.["consentId"];
+  return typeof id === "string" ? id : null;
 }
 
 // A hosted scan's running cost against its frozen cap; both null on Ollama.
@@ -147,6 +166,10 @@ export class AiScansService {
     private readonly endpoints: Repository<AiScanEndpoint>,
   ) {}
 
+  private get consents(): Repository<AiScanEndpointConsent> {
+    return this.endpoints.manager.getRepository(AiScanEndpointConsent);
+  }
+
   // Listed and new findings per scan.
   private async counts(
     scanIds: string[],
@@ -180,6 +203,7 @@ export class AiScansService {
     const counts = await this.counts(ids);
     const attention = await this.attention(ids);
     const places = await this.queuePositions(ids);
+    const consents = await this.pinnedConsents(scans);
     return scans.map((scan) =>
       Object.assign(new AiScanView(), scan, {
         analysis_id: scan.analysis?.id ?? null,
@@ -189,7 +213,32 @@ export class AiScansService {
         started_by_me: attention.get(scan.id)?.starter === user.userId,
         ...costOf(scan),
         queue_position: places.get(scan.id) ?? null,
+        consent: consents.get(pinnedConsentId(scan) ?? "") ?? null,
       }),
+    );
+  }
+
+  // Who gave the consent each hosted scan runs under, and when.
+  private async pinnedConsents(
+    scans: AiScan[],
+  ): Promise<Map<string, AiScanConsentSummary>> {
+    const ids = scans.flatMap((s) => pinnedConsentId(s) ?? []);
+    if (ids.length === 0) return new Map();
+    const rows = await this.consents.find({
+      where: { id: In(ids) },
+      relations: { given_by: true },
+    });
+    return new Map(
+      rows.map((c) => [
+        c.id,
+        {
+          id: c.id,
+          given_by: c.given_by
+            ? `${c.given_by.first_name} ${c.given_by.last_name}`
+            : null,
+          given_on: c.given_on,
+        },
+      ]),
     );
   }
 
@@ -265,7 +314,12 @@ export class AiScansService {
       where: { analysis: { id: analysis.id }, plugin: JAVASCRIPT_SBOM_PLUGIN },
     });
     if (!isJavaScript) throw new NotJavaScriptProject();
-    const endpoint = await this.freezeEndpoint(orgId, body.endpoint_id);
+    const project = await this.projectsRepository.getProjectById(projectId);
+    const endpoint = await this.freezeEndpoint(
+      orgId,
+      body.endpoint_id,
+      project.allow_hosted_ai_scans,
+    );
     const scan = await this.scans.manager.transaction(async (tx) => {
       await tx.query("SELECT pg_advisory_xact_lock($1, hashtext($2))", [
         CREATE_LOCK,
@@ -408,19 +462,39 @@ export class AiScansService {
     reason: string,
     user: AuthenticatedUser,
   ): Promise<void> {
+    await this.stopActive(
+      { organization: { id: orgId }, endpoint_row: { id: endpointId } },
+      reason,
+      user,
+    );
+  }
+
+  /** Stops the project's active scans on hosted endpoints, in every organization, with a reason. */
+  async stopProjectHostedScans(
+    projectId: string,
+    reason: string,
+    user: AuthenticatedUser,
+  ): Promise<void> {
+    await this.stopActive(
+      { project: { id: projectId } },
+      reason,
+      user,
+      (scan) => scan.endpoint?.["kind"] === AiScanEndpointKind.ANTHROPIC,
+    );
+  }
+
+  // Stops the matching active scans; queued ones end at once and are audited here.
+  private async stopActive(
+    where: FindOptionsWhere<AiScan>,
+    reason: string,
+    user: AuthenticatedUser,
+    only: (scan: AiScan) => boolean = () => true,
+  ): Promise<void> {
     const active = await this.scans.find({
-      where: {
-        organization: { id: orgId },
-        endpoint_row: { id: endpointId },
-        status: In([
-          AiScanStatus.QUEUED,
-          AiScanStatus.RUNNING,
-          AiScanStatus.WAITING_FOR_USER,
-        ]),
-      },
-      relations: { project: true },
+      where: { ...where, status: In(ACTIVE_STATUSES) },
+      relations: { project: true, organization: true },
     });
-    for (const scan of active) {
+    for (const scan of active.filter(only)) {
       const outcome = await this.stopScan(
         scan.id,
         {
@@ -433,7 +507,7 @@ export class AiScansService {
         await this.audit(
           ActionType.AiScanStopped,
           `A queued AI scan of project ${scan.project.name} was cancelled: ${reason}`,
-          orgId,
+          scan.organization.id,
           user,
         );
       }
@@ -647,6 +721,7 @@ export class AiScansService {
   private async freezeEndpoint(
     orgId: string,
     id: string,
+    hostedAllowed: boolean,
   ): Promise<FrozenEndpoint> {
     const e = await this.endpoints.findOneBy({
       id,
@@ -665,6 +740,7 @@ export class AiScansService {
       maxConcurrentScans: e.max_concurrent_scans,
     };
     if (e.kind !== AiScanEndpointKind.ANTHROPIC) return frozen;
+    if (!hostedAllowed) throw new AiScanHostedNotAllowed();
     const consentId = await this.hostedConsent(e);
     if (consentId === null || !e.price_table || !e.max_cost_per_scan_usd) {
       throw new AiScanEndpointConsentRequired();
@@ -677,14 +753,12 @@ export class AiScansService {
     };
   }
 
-  /**
-   * The id of the consent a hosted scan may run under, or null. Consent arrives with #519, so
-   * no hosted endpoint is usable until then; #519 replaces this with its consent lookup.
-   */
-  private async hostedConsent(
-    _endpoint: AiScanEndpoint,
-  ): Promise<string | null> {
-    return null;
+  /** The id of the consent a hosted scan may run under: the latest, if given and current. */
+  private async hostedConsent(e: AiScanEndpoint): Promise<string | null> {
+    const latest = (await latestConsents(this.consents, [e.id])).get(e.id);
+    return consentState(e, latest) === AiScanConsentState.GIVEN
+      ? latest!.id
+      : null;
   }
 
   private async audit(

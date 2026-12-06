@@ -90,6 +90,12 @@ export class Project {
   @Column({ type: "integer", nullable: true })
   minimum_release_age_days!: number | null;
 
+  /** Whether AI scans of this project may run on hosted endpoints; set by an ADMIN */
+  @ApiProperty()
+  @Expose()
+  @Column({ type: "boolean", default: true })
+  allow_hosted_ai_scans!: boolean;
+
   // Foreign keys
   @ManyToMany("Organization", "projects")
   @ApiProperty()

@@ -172,6 +172,21 @@ export class AiScan {
 }
 
 /** A scan as the API serves it, with its finding counts and links. */
+/** Who gave the consent a hosted scan runs under, and when. */
+export class AiScanConsentSummary {
+  @ApiProperty()
+  @Expose()
+  id!: string;
+
+  @ApiProperty({ nullable: true, type: String, description: "Their name." })
+  @Expose()
+  given_by!: string | null;
+
+  @ApiProperty()
+  @Expose()
+  given_on!: Date;
+}
+
 export class AiScanView extends AiScan {
   @ApiProperty({ required: false, nullable: true })
   @Expose()
@@ -225,4 +240,13 @@ export class AiScanView extends AiScan {
   })
   @Expose()
   queue_position!: number | null;
+
+  @ApiProperty({
+    nullable: true,
+    type: AiScanConsentSummary,
+    description:
+      "The consent a hosted scan runs under; null on local endpoints.",
+  })
+  @Expose()
+  consent!: AiScanConsentSummary | null;
 }
