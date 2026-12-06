@@ -128,7 +128,7 @@ describe("AI scan endpoints (integration)", () => {
       ]);
     });
 
-    it("shows USERs name, kind, model and the measured label, and MODERATORs the status too", async () => {
+    it("shows USERs name, kind, model and the measured label, and MODERATORs the status and where code goes too", async () => {
       const id = await create({ model: "llama-scan:128k" });
       const asMember = await call("GET", "", member);
       expect(asMember.statusCode).toBe(200);
@@ -152,6 +152,7 @@ describe("AI scan endpoints (integration)", () => {
           status: "unchecked",
           status_error: null,
           checked_at: null,
+          base_url: ollama.url,
         },
       ]);
     });

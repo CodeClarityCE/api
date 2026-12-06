@@ -35,6 +35,7 @@ describe("Anthropic AI scan endpoints (integration)", () => {
     api_key: KEY,
     base_url: anthropic.url,
     max_cost_per_scan_usd: 25,
+    consent: { authorized: true, text_version: 1 },
     ...overrides,
   });
 
@@ -139,6 +140,8 @@ describe("Anthropic AI scan endpoints (integration)", () => {
           api_key_last4: "alue",
           price_table: OPUS_PRICES,
           max_cost_per_scan_usd: 25,
+          consent_state: "given",
+          consent: expect.objectContaining({ model: "claude-opus-5-5" }),
         },
       ]);
       expect((await call("GET", "", member)).json().data).toEqual([
@@ -337,6 +340,7 @@ describe("Anthropic AI scan endpoints (integration)", () => {
 
     it("refuses to start a scan on a hosted endpoint without consent", async () => {
       const id = await create();
+      expect((await call("DELETE", `/${id}/consent`)).statusCode).toBe(200);
       await endpoints().update(id, {
         status: "ok" as AiScanEndpoint["status"],
       });

@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { randomUUID } from "crypto";
-import { Repository } from "typeorm";
+import { EntityManager, IsNull, Repository } from "typeorm";
 
 import { AuthenticatedUser } from "src/base_modules/auth/auth.types";
 import { OrganizationLoggerService } from "src/base_modules/organizations/log/organizationLogger.service";
@@ -18,8 +18,17 @@ import { MembershipsRepository } from "src/base_modules/shared/repositories";
 import { CodeClarityLogger } from "src/services/logger.service";
 import { EntityNotFound, NotAuthorized } from "src/types/error.types";
 
+import {
+  type AiScanConsentText,
+  CONSENT_TEXT_HASH,
+  CONSENT_TEXT_VERSION,
+  consentText,
+} from "./ai-scan-consent";
 import { AiScanEndpoint } from "./ai-scan-endpoint.entity";
 import {
+  type AiScanConsentBody,
+  AiScanConsentState,
+  type AiScanConsentView,
   AiScanEndpointCreateBody,
   AiScanEndpointKind,
   AiScanEndpointPreflight,
@@ -37,13 +46,22 @@ import {
   MIN_CONTEXT_LENGTH,
   type PriceTable,
 } from "./ai-scan-endpoint.types";
+import { AiScanEndpointConsent } from "./ai-scan-endpoint-consent.entity";
+import {
+  CONSENT_WITHDRAWN,
+  consentState,
+  consentView,
+  latestConsents,
+} from "./ai-scan-endpoint-consents";
 import {
   isAddressAllowed,
   preflightAnthropic,
   preflightOllama,
 } from "./ai-scan-endpoint-preflight";
 import {
+  AiScanConsentOutdated,
   AiScanEndpointAddressNotAllowed,
+  AiScanEndpointConsentMissing,
   AiScanEndpointIncomplete,
   AiScanPriceTableRequired,
   AiScanSecretsUnavailable,
@@ -54,6 +72,17 @@ const ENDPOINT_REMOVED = "Endpoint no longer available.";
 
 // Changing one of these means the stored check no longer applies.
 const CHECKED_FIELDS = ["kind", "model", "base_url", "context_length"] as const;
+
+// Changing one of these on a hosted endpoint changes where code goes, so needs consent again.
+const CONSENTED_FIELDS = ["kind", "model", "base_url"] as const;
+
+// Refuses a consent that is absent, unticked or for an older text.
+function checkConsent(consent: AiScanConsentBody | undefined): void {
+  if (consent?.authorized !== true) throw new AiScanEndpointConsentMissing();
+  if (consent.text_version !== CONSENT_TEXT_VERSION) {
+    throw new AiScanConsentOutdated();
+  }
+}
 
 /** The context a key is sealed for: its endpoint row, as the service opens it. */
 function endpointKeyContext(id: string): string {
@@ -109,6 +138,8 @@ export class AiScanEndpointsService {
     private readonly aiScans: AiScansService,
     @InjectRepository(AiScanEndpoint, "codeclarity")
     private readonly endpoints: Repository<AiScanEndpoint>,
+    @InjectRepository(AiScanEndpointConsent, "codeclarity")
+    private readonly consents: Repository<AiScanEndpointConsent>,
   ) {}
 
   private async role(
@@ -141,7 +172,11 @@ export class AiScanEndpointsService {
     return endpoint;
   }
 
-  private static view(e: AiScanEndpoint, role: MemberRole): AiScanEndpointView {
+  private static view(
+    e: AiScanEndpoint,
+    role: MemberRole,
+    consent: AiScanEndpointConsent | undefined,
+  ): AiScanEndpointView {
     const view: AiScanEndpointView = {
       id: e.id,
       name: e.name,
@@ -154,11 +189,18 @@ export class AiScanEndpointsService {
         status: e.status,
         status_error: e.status_error,
         checked_at: e.checked_at,
+        // The start dialog says where code goes.
+        base_url: e.base_url,
       });
+      if (e.kind === AiScanEndpointKind.ANTHROPIC) {
+        Object.assign(view, {
+          consent_state: consentState(e, consent),
+          consent: consent ? consentView(consent) : null,
+        });
+      }
     }
     if (!isMemberRoleLessThan(role, MemberRole.ADMIN)) {
       Object.assign(view, {
-        base_url: e.base_url,
         context_length: e.context_length,
         max_concurrent_scans: e.max_concurrent_scans,
         created_on: e.created_on,
@@ -190,7 +232,15 @@ export class AiScanEndpointsService {
       where: { organization: { id: orgId }, removed: false },
       order: { name: "ASC", created_on: "ASC" },
     });
-    return rows.map((e) => AiScanEndpointsService.view(e, role));
+    const consents = await latestConsents(
+      this.consents,
+      rows
+        .filter((e) => e.kind === AiScanEndpointKind.ANTHROPIC)
+        .map((e) => e.id),
+    );
+    return rows.map((e) =>
+      AiScanEndpointsService.view(e, role, consents.get(e.id)),
+    );
   }
 
   async create(
@@ -226,15 +276,21 @@ export class AiScanEndpointsService {
       if (!body.api_key || body.max_cost_per_scan_usd === undefined) {
         throw new AiScanEndpointIncomplete();
       }
+      checkConsent(body.consent);
       sealKey(endpoint, body.api_key);
     }
-    const saved = await this.endpoints.save(endpoint);
+    const saved = await this.endpoints.manager.transaction(async (tx) => {
+      const row = await tx.save(endpoint);
+      if (hosted) await this.recordConsent(tx, row, user);
+      return row;
+    });
     await this.auditLog.addAuditLog(
       ActionType.AiScanEndpointCreated,
       `The User added the ${body.kind} AI scan endpoint ${body.name} (model ${model}).`,
       orgId,
       user.userId,
     );
+    if (hosted) await this.auditConsentGiven(orgId, saved, user);
     return saved.id;
   }
 
@@ -295,13 +351,20 @@ export class AiScanEndpointsService {
     ) {
       throw new AiScanEndpointIncomplete();
     }
+    const needsConsent =
+      endpoint.kind === AiScanEndpointKind.ANTHROPIC &&
+      CONSENTED_FIELDS.some((f) => changed.includes(f));
+    if (needsConsent) checkConsent(body.consent);
     if (changed.length === 0 && !keyChanged) return;
     if (keyChanged || CHECKED_FIELDS.some((f) => changed.includes(f))) {
       endpoint.status = AiScanEndpointStatus.UNCHECKED;
       endpoint.status_error = null;
       endpoint.checked_at = null;
     }
-    await this.endpoints.save(endpoint);
+    await this.endpoints.manager.transaction(async (tx) => {
+      await tx.save(endpoint);
+      if (needsConsent) await this.recordConsent(tx, endpoint, user);
+    });
     if (changed.length > 0) {
       await this.auditLog.addAuditLog(
         ActionType.AiScanEndpointUpdated,
@@ -318,6 +381,42 @@ export class AiScanEndpointsService {
         user.userId,
       );
     }
+    if (needsConsent) await this.auditConsentGiven(orgId, endpoint, user);
+  }
+
+  // Writes a consent to where the endpoint now sends code, under the current text.
+  private async recordConsent(
+    tx: EntityManager,
+    e: AiScanEndpoint,
+    user: AuthenticatedUser,
+  ): Promise<string> {
+    const row = await tx.save(
+      tx.create(AiScanEndpointConsent, {
+        endpoint: { id: e.id },
+        given_by: { id: user.userId },
+        given_on: new Date(),
+        provider: e.kind,
+        model: e.model,
+        base_url: e.base_url,
+        text_version: CONSENT_TEXT_VERSION,
+        text_hash: CONSENT_TEXT_HASH,
+        withdrawn_on: null,
+      }),
+    );
+    return row.id;
+  }
+
+  private async auditConsentGiven(
+    orgId: string,
+    e: AiScanEndpoint,
+    user: AuthenticatedUser,
+  ): Promise<void> {
+    await this.auditLog.addAuditLog(
+      ActionType.AiScanConsentGiven,
+      `The User consented to sending source code to Anthropic (model ${e.model} at ${e.base_url}) through the AI scan endpoint ${e.name}, consent text version ${CONSENT_TEXT_VERSION}.`,
+      orgId,
+      user.userId,
+    );
   }
 
   /** Removes the endpoint and stops its active scans. */
@@ -329,6 +428,8 @@ export class AiScanEndpointsService {
     await this.role(orgId, user, MemberRole.ADMIN);
     const endpoint = await this.find(orgId, id);
     await this.endpoints.update(id, { removed: true });
+    // Deleting an endpoint also ends its consent.
+    await this.endConsents(id, user);
     await this.auditLog.addAuditLog(
       ActionType.AiScanEndpointDeleted,
       `The User deleted the ${endpoint.kind} AI scan endpoint ${endpoint.name}.`,
@@ -359,6 +460,99 @@ export class AiScanEndpointsService {
       model: body.model ?? ANTHROPIC_DEFAULT_MODEL,
       api_key: key,
     });
+  }
+
+  /** The consent screen's text for the model and base URL on the form. */
+  async consentText(
+    orgId: string,
+    model: string | undefined,
+    baseUrl: string | undefined,
+    user: AuthenticatedUser,
+  ): Promise<AiScanConsentText> {
+    await this.role(orgId, user, MemberRole.ADMIN);
+    return consentText(
+      model ?? ANTHROPIC_DEFAULT_MODEL,
+      baseUrl ?? ANTHROPIC_BASE_URL,
+    );
+  }
+
+  /** Every consent given for the endpoint, newest first. */
+  async consentHistory(
+    orgId: string,
+    id: string,
+    user: AuthenticatedUser,
+  ): Promise<AiScanConsentView[]> {
+    await this.role(orgId, user, MemberRole.ADMIN);
+    await this.find(orgId, id);
+    const rows = await this.consents.find({
+      where: { endpoint: { id } },
+      relations: { given_by: true, withdrawn_by: true },
+      order: { given_on: "DESC" },
+    });
+    return rows.map(consentView);
+  }
+
+  /** Gives consent to the hosted endpoint as it is now: renews it, or re-enables it after a withdrawal. */
+  async giveConsent(
+    orgId: string,
+    id: string,
+    body: AiScanConsentBody,
+    user: AuthenticatedUser,
+  ): Promise<string> {
+    await this.role(orgId, user, MemberRole.ADMIN);
+    const endpoint = await this.hostedEndpoint(orgId, id);
+    checkConsent(body);
+    const consentId = await this.endpoints.manager.transaction((tx) =>
+      this.recordConsent(tx, endpoint, user),
+    );
+    await this.auditConsentGiven(orgId, endpoint, user);
+    return consentId;
+  }
+
+  /** Withdraws the endpoint's consent: it is disabled and its active scans stop. */
+  async withdrawConsent(
+    orgId: string,
+    id: string,
+    user: AuthenticatedUser,
+  ): Promise<void> {
+    await this.role(orgId, user, MemberRole.ADMIN);
+    const endpoint = await this.hostedEndpoint(orgId, id);
+    const state = consentState(
+      endpoint,
+      (await latestConsents(this.consents, [id])).get(id),
+    );
+    if (state === AiScanConsentState.WITHDRAWN) return;
+    await this.endConsents(id, user);
+    await this.auditLog.addAuditLog(
+      ActionType.AiScanConsentWithdrawn,
+      `The User withdrew consent to send source code to Anthropic through the AI scan endpoint ${endpoint.name}.`,
+      orgId,
+      user.userId,
+    );
+    await this.aiScans.stopEndpointScans(orgId, id, CONSENT_WITHDRAWN, user);
+  }
+
+  // Marks every consent of the endpoint still in force as withdrawn by the user.
+  private async endConsents(
+    id: string,
+    user: AuthenticatedUser,
+  ): Promise<void> {
+    await this.consents.update(
+      { endpoint: { id }, withdrawn_on: IsNull() },
+      { withdrawn_on: new Date(), withdrawn_by: { id: user.userId } },
+    );
+  }
+
+  private async hostedEndpoint(
+    orgId: string,
+    id: string,
+  ): Promise<AiScanEndpoint> {
+    const endpoint = await this.find(orgId, id);
+    // Local endpoints need no consent.
+    if (endpoint.kind !== AiScanEndpointKind.ANTHROPIC) {
+      throw new EntityNotFound();
+    }
+    return endpoint;
   }
 
   /** The release-shipped prices that prefill the Anthropic form. */

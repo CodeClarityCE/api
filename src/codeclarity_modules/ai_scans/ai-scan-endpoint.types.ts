@@ -1,6 +1,7 @@
 import { ApiProperty } from "@nestjs/swagger";
 import { Type } from "class-transformer";
 import {
+  IsBoolean,
   IsEnum,
   IsInt,
   IsNotEmpty,
@@ -26,6 +27,62 @@ export const ANTHROPIC_BASE_URL = "https://api.anthropic.com";
 
 /** The model a new Anthropic endpoint uses unless the ADMIN picks another. */
 export const ANTHROPIC_DEFAULT_MODEL = "claude-opus-5-5";
+
+/** An ADMIN's consent to send code to a hosted endpoint, given with the save that needs it. */
+export class AiScanConsentBody {
+  @ApiProperty({
+    description:
+      "The authorization checkbox; consent is refused unless it is ticked.",
+  })
+  @IsBoolean()
+  authorized!: boolean;
+
+  @ApiProperty({ description: "The version of the consent text shown." })
+  @IsInt()
+  text_version!: number;
+}
+
+// given: scans may start; withdrawn: disabled until consent is given again;
+// needs_renewal: the text changed materially since; missing: never given.
+export enum AiScanConsentState {
+  GIVEN = "given",
+  WITHDRAWN = "withdrawn",
+  NEEDS_RENEWAL = "needs_renewal",
+  MISSING = "missing",
+}
+
+/** One consent as the API shows it. */
+export class AiScanConsentView {
+  @ApiProperty()
+  id!: string;
+
+  @ApiProperty({ nullable: true, type: String, description: "Their name." })
+  given_by!: string | null;
+
+  @ApiProperty()
+  given_on!: Date;
+
+  @ApiProperty()
+  provider!: string;
+
+  @ApiProperty()
+  model!: string;
+
+  @ApiProperty()
+  base_url!: string;
+
+  @ApiProperty()
+  text_version!: number;
+
+  @ApiProperty()
+  text_hash!: string;
+
+  @ApiProperty({ nullable: true, type: Date })
+  withdrawn_on!: Date | null;
+
+  @ApiProperty({ nullable: true, type: String })
+  withdrawn_by!: string | null;
+}
 
 /** USD per million tokens; cache_write is the 1-hour cache write price. */
 export class PriceTable {
@@ -202,6 +259,17 @@ export class AiScanEndpointCreateBody {
   @Min(0.01)
   @Max(100000)
   max_cost_per_scan_usd?: number;
+
+  @ApiProperty({
+    required: false,
+    type: AiScanConsentBody,
+    description:
+      "Anthropic only: required when saving, and when kind, model or base URL changes.",
+  })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => AiScanConsentBody)
+  consent?: AiScanConsentBody;
 }
 
 /** Unsaved values to check; for a saved Anthropic endpoint, endpoint_id lends its stored key. */
@@ -278,6 +346,17 @@ export class AiScanEndpointUpdateBody {
   @Min(0.01)
   @Max(100000)
   max_cost_per_scan_usd?: number;
+
+  @ApiProperty({
+    required: false,
+    type: AiScanConsentBody,
+    description:
+      "Anthropic only: required when saving, and when kind, model or base URL changes.",
+  })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => AiScanConsentBody)
+  consent?: AiScanConsentBody;
 }
 
 /** The release-shipped prices that prefill the form. */
@@ -342,9 +421,10 @@ export class AiScanEndpointView {
   @ApiProperty({ required: false, nullable: true, type: Date })
   checked_at?: Date | null;
 
-  @ApiProperty({ required: false, description: "ADMIN and up." })
+  @ApiProperty({ required: false, description: "MODERATOR and up." })
   base_url?: string;
 
+  // ADMIN and up from here, except the consent fields.
   @ApiProperty({ required: false, nullable: true, type: Number })
   context_length?: number | null;
 
@@ -368,4 +448,19 @@ export class AiScanEndpointView {
 
   @ApiProperty({ required: false, nullable: true, type: Number })
   max_cost_per_scan_usd?: number | null;
+
+  @ApiProperty({
+    required: false,
+    enum: AiScanConsentState,
+    description: "Anthropic, MODERATOR and up: whether scans may start.",
+  })
+  consent_state?: AiScanConsentState;
+
+  @ApiProperty({
+    required: false,
+    nullable: true,
+    type: AiScanConsentView,
+    description: "Anthropic, MODERATOR and up: the latest consent.",
+  })
+  consent?: AiScanConsentView | null;
 }

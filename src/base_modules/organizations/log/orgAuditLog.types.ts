@@ -73,6 +73,9 @@ export enum ActionType {
   AiScanEndpointDeleted = "AiScanEndpointDeleted",
   AiScanEndpointKeyChanged = "AiScanEndpointKeyChanged",
   AiScanRecordDownloaded = "AiScanRecordDownloaded",
+  AiScanConsentGiven = "AiScanConsentGiven",
+  AiScanConsentWithdrawn = "AiScanConsentWithdrawn",
+  ProjectHostedAiScansChanged = "ProjectHostedAiScansChanged",
 }
 
 /********************************************/
@@ -168,6 +171,9 @@ const actionTypeSeverityMapping = new Map<ActionType, ActionSeverity>([
   [ActionType.AiScanEndpointDeleted, ActionSeverity.Medium],
   [ActionType.AiScanEndpointKeyChanged, ActionSeverity.High],
   [ActionType.AiScanRecordDownloaded, ActionSeverity.High],
+  [ActionType.AiScanConsentGiven, ActionSeverity.High],
+  [ActionType.AiScanConsentWithdrawn, ActionSeverity.High],
+  [ActionType.ProjectHostedAiScansChanged, ActionSeverity.Medium],
 ]);
 
 export function getSeverityOfAction(action: ActionType): ActionSeverity {
@@ -225,6 +231,9 @@ const actionTypeClassMapping = new Map<ActionType, ActionClassType>([
   [ActionType.AiScanEndpointDeleted, ActionClassType.AiScan],
   [ActionType.AiScanEndpointKeyChanged, ActionClassType.AiScan],
   [ActionType.AiScanRecordDownloaded, ActionClassType.AiScan],
+  [ActionType.AiScanConsentGiven, ActionClassType.AiScan],
+  [ActionType.AiScanConsentWithdrawn, ActionClassType.AiScan],
+  [ActionType.ProjectHostedAiScansChanged, ActionClassType.AiScan],
 ]);
 
 export function getTypeClassOfAction(action: ActionType): ActionClassType {
