@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import type { Readable } from "stream";
-import { In, IsNull, Repository } from "typeorm";
+import { EntityManager, In, IsNull, Repository } from "typeorm";
 import type { QueryDeepPartialEntity } from "typeorm/query-builder/QueryPartialEntity";
 
 import {
@@ -42,9 +42,12 @@ import { hiddenBehind } from "./ai-scan-finding-view";
 import { AiScanRecordFetcher } from "./ai-scan-record-fetcher";
 import { AiScanStepPublisher } from "./ai-scan-step-publisher";
 import {
+  type ActiveAiScan,
   AiScanEndpointConsentRequired,
   AiScanEndpointUnavailable,
   AiScanNotActive,
+  AiScanOrgLimitReached,
+  AiScanProjectBusy,
   AiScanRecordDeleted,
   AiScansNotEnabled,
   CheckpointAlreadyAnswered,
@@ -56,6 +59,7 @@ import {
   AiScanCheckpointAnswerBody,
   AiScanCheckpointStatus,
   AiScanCreateBody,
+  AiScanEarlierRun,
   AiScanStatus,
 } from "./ai-scans.types";
 import { checkDecision, type CheckpointView } from "./checkpoint-decision";
@@ -77,6 +81,21 @@ const APPLY_STEP = "apply";
 const JAVASCRIPT_SBOM_PLUGIN = "js-sbom";
 
 const STOPPED_BY_USER = "Stopped by a user.";
+
+// Serialises scan starts per organization, with the organization's id as the second key.
+const CREATE_LOCK = 520_001;
+
+const ACTIVE_STATUSES = [
+  AiScanStatus.QUEUED,
+  AiScanStatus.RUNNING,
+  AiScanStatus.WAITING_FOR_USER,
+];
+
+/** Active scans an organization may have at once: AI_SCAN_MAX_ACTIVE_PER_ORG, default 2. */
+function maxActivePerOrg(): number {
+  const n = Number(process.env["AI_SCAN_MAX_ACTIVE_PER_ORG"] ?? "");
+  return Number.isInteger(n) && n >= 1 ? n : 2;
+}
 
 /** Endpoint settings a scan freezes at start; the service runs the scan with them. */
 interface FrozenEndpoint {
@@ -160,6 +179,7 @@ export class AiScansService {
     const ids = scans.map((s) => s.id);
     const counts = await this.counts(ids);
     const attention = await this.attention(ids);
+    const places = await this.queuePositions(ids);
     return scans.map((scan) =>
       Object.assign(new AiScanView(), scan, {
         analysis_id: scan.analysis?.id ?? null,
@@ -168,8 +188,23 @@ export class AiScansService {
         waiting_since: attention.get(scan.id)?.waiting_since ?? null,
         started_by_me: attention.get(scan.id)?.starter === user.userId,
         ...costOf(scan),
+        queue_position: places.get(scan.id) ?? null,
       }),
     );
+  }
+
+  // Each queued scan's place among all queued scans, oldest first, as the service admits them.
+  private async queuePositions(
+    scanIds: string[],
+  ): Promise<Map<string, number>> {
+    if (scanIds.length === 0) return new Map();
+    const rows: { id: string; place: number }[] = await this.scans.query(
+      `SELECT s.id, (SELECT count(*) FROM ai_scan o WHERE o.status = $2
+         AND (o.created_on, o.id) <= (s.created_on, s.id))::int AS place
+       FROM ai_scan s WHERE s.id = ANY($1) AND s.status = $2`,
+      [scanIds, AiScanStatus.QUEUED],
+    );
+    return new Map(rows.map((r) => [r.id, r.place]));
   }
 
   // Who started each scan, and since when a waiting one waits at its checkpoint.
@@ -231,19 +266,32 @@ export class AiScansService {
     });
     if (!isJavaScript) throw new NotJavaScriptProject();
     const endpoint = await this.freezeEndpoint(orgId, body.endpoint_id);
-    const scan = await this.scans.save(
-      this.scans.create({
-        organization: { id: orgId },
-        project: { id: projectId },
-        analysis: { id: analysis.id },
-        created_by: { id: user.userId },
-        mode: body.mode,
-        endpoint_row: { id: endpoint.id },
-        endpoint: { ...endpoint },
-        status: AiScanStatus.QUEUED,
-        created_on: new Date(),
-      }),
-    );
+    const scan = await this.scans.manager.transaction(async (tx) => {
+      await tx.query("SELECT pg_advisory_xact_lock($1, hashtext($2))", [
+        CREATE_LOCK,
+        orgId,
+      ]);
+      const active = await this.activeScans(tx, orgId);
+      const onProject = active.filter((s) => s.project_id === projectId);
+      if (onProject.length > 0) throw new AiScanProjectBusy(onProject);
+      if (active.length >= maxActivePerOrg()) {
+        throw new AiScanOrgLimitReached(active);
+      }
+      const scans = tx.getRepository(AiScan);
+      return scans.save(
+        scans.create({
+          organization: { id: orgId },
+          project: { id: projectId },
+          analysis: { id: analysis.id },
+          created_by: { id: user.userId },
+          mode: body.mode,
+          endpoint_row: { id: endpoint.id },
+          endpoint: { ...endpoint },
+          status: AiScanStatus.QUEUED,
+          created_on: new Date(),
+        }),
+      );
+    });
     await this.audit(
       ActionType.AiScanStarted,
       `The User started a ${body.mode} AI scan of project ${await this.projectName(projectId)}.`,
@@ -251,6 +299,55 @@ export class AiScansService {
       user,
     );
     return scan.id;
+  }
+
+  // The organization's queued, running and waiting scans, oldest first.
+  private async activeScans(
+    tx: EntityManager,
+    orgId: string,
+  ): Promise<ActiveAiScan[]> {
+    const rows: (Omit<ActiveAiScan, "created_on"> & { created_on: Date })[] =
+      await tx.query(
+        `SELECT s.id, s.status, s."projectId" AS project_id, p.name AS project_name, s.created_on
+         FROM ai_scan s JOIN project p ON p.id = s."projectId"
+         WHERE s."organizationId" = $1 AND s.status = ANY($2)
+         ORDER BY s.created_on, s.id`,
+        [orgId, ACTIVE_STATUSES],
+      );
+    return rows.map((r) => ({
+      ...r,
+      created_on: new Date(r.created_on).toISOString(),
+    }));
+  }
+
+  /** The latest finished scan of the commit a new scan would read: the latest finished analysis's. */
+  async earlierRun(
+    orgId: string,
+    projectId: string,
+    user: AuthenticatedUser,
+  ): Promise<AiScanEarlierRun | null> {
+    await this.authorize(orgId, projectId, user, MemberRole.USER);
+    const latest = await this.analyses.findOne({
+      where: { project: { id: projectId }, status: In(FINISHED_ANALYSIS) },
+      order: { created_on: "DESC" },
+    });
+    if (!latest?.commit_hash) return null;
+    const rows: { id: string; ended_on: Date; name: string | null }[] =
+      await this.scans.query(
+        `SELECT s.id, s.ended_on, s.endpoint->>'name' AS name
+         FROM ai_scan s LEFT JOIN analysis a ON a.id = s."analysisId"
+         WHERE s."organizationId" = $1 AND s."projectId" = $2 AND s.status = $3
+           AND (s.source_commit = $4 OR a.commit_hash = $4)
+         ORDER BY s.ended_on DESC NULLS LAST LIMIT 1`,
+        [orgId, projectId, AiScanStatus.FINISHED, latest.commit_hash],
+      );
+    const row = rows[0];
+    if (!row) return null;
+    return Object.assign(new AiScanEarlierRun(), {
+      scan_id: row.id,
+      ended_on: row.ended_on,
+      endpoint_name: row.name,
+    });
   }
 
   /** The project's scans, newest first. */

@@ -1,5 +1,14 @@
 import { PublicAPIError } from "src/types/error.types";
 
+/** An active scan a refused start names, so the user can open it. */
+export interface ActiveAiScan {
+  id: string;
+  status: string;
+  project_id: string;
+  project_name: string;
+  created_on: string;
+}
+
 const errorMessages = {
   AiScansNotEnabled: "AI scans are not turned on for this organization.",
   NoFinishedAnalysis:
@@ -30,6 +39,10 @@ const errorMessages = {
     "A hosted endpoint needs an API key and a maximum cost per scan.",
   AiScanSecretsUnavailable:
     "Hosted endpoint keys cannot be stored or read: the operator has not set SECRETS_ENCRYPTION_KEY.",
+  AiScanProjectBusy:
+    "This project already has an active AI scan: open it, or stop it first.",
+  AiScanOrgLimitReached:
+    "The organization has as many active AI scans as it may run at once: wait for one to end, or stop one.",
 } satisfies Record<string, string>;
 
 export class AiScansNotEnabled extends PublicAPIError {
@@ -222,6 +235,23 @@ export class AiScanEndpointConsentRequired extends PublicAPIError {
   }
 }
 
+export class AiScanProjectBusy extends PublicAPIError {
+  static readonly errorCode = "AiScanProjectBusy";
+  static errorMessage = errorMessages[AiScanProjectBusy.errorCode];
+  static statusCode = 409;
+  constructor(
+    readonly activeScans: ActiveAiScan[],
+    cause?: unknown,
+  ) {
+    super(
+      AiScanProjectBusy.errorCode,
+      AiScanProjectBusy.errorMessage,
+      AiScanProjectBusy.statusCode,
+      cause,
+    );
+  }
+}
+
 export class AiScanPriceTableRequired extends PublicAPIError {
   static readonly errorCode = "AiScanPriceTableRequired";
   static errorMessage = errorMessages[AiScanPriceTableRequired.errorCode];
@@ -259,6 +289,23 @@ export class AiScanSecretsUnavailable extends PublicAPIError {
       AiScanSecretsUnavailable.errorCode,
       AiScanSecretsUnavailable.errorMessage,
       AiScanSecretsUnavailable.statusCode,
+      cause,
+    );
+  }
+}
+
+export class AiScanOrgLimitReached extends PublicAPIError {
+  static readonly errorCode = "AiScanOrgLimitReached";
+  static errorMessage = errorMessages[AiScanOrgLimitReached.errorCode];
+  static statusCode = 409;
+  constructor(
+    readonly activeScans: ActiveAiScan[],
+    cause?: unknown,
+  ) {
+    super(
+      AiScanOrgLimitReached.errorCode,
+      AiScanOrgLimitReached.errorMessage,
+      AiScanOrgLimitReached.statusCode,
       cause,
     );
   }

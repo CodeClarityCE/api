@@ -21,6 +21,8 @@ import { AiScanCheckpointView } from "./ai-scan-checkpoint.entity";
 import {
   AiScanEndpointUnavailable,
   AiScanNotActive,
+  AiScanOrgLimitReached,
+  AiScanProjectBusy,
   AiScanRecordDeleted,
   AiScanRecordsUnavailable,
   AiScansNotEnabled,
@@ -29,7 +31,11 @@ import {
   NoFinishedAnalysis,
 } from "./ai-scans.errors";
 import { AiScansService } from "./ai-scans.service";
-import { AiScanCheckpointAnswerBody, AiScanCreateBody } from "./ai-scans.types";
+import {
+  AiScanCheckpointAnswerBody,
+  AiScanCreateBody,
+  AiScanEarlierRun,
+} from "./ai-scans.types";
 
 @ApiAuthentication()
 @Controller("/org/:org_id/projects/:project_id/ai_scans")
@@ -47,7 +53,12 @@ export class AiScansController {
   @ApiErrorDecorator({ statusCode: 404, errors: [EntityNotFound] })
   @ApiErrorDecorator({
     statusCode: 409,
-    errors: [NoFinishedAnalysis, AiScanEndpointUnavailable],
+    errors: [
+      NoFinishedAnalysis,
+      AiScanEndpointUnavailable,
+      AiScanProjectBusy,
+      AiScanOrgLimitReached,
+    ],
   })
   @Post("")
   async create(
@@ -74,6 +85,24 @@ export class AiScansController {
     @Param("project_id") projectId: string,
   ): Promise<TypedResponse<AiScanView[]>> {
     return { data: await this.service.list(orgId, projectId, user) };
+  }
+
+  @ApiTags("AI scans")
+  @ApiOperation({
+    description:
+      "The latest finished scan of the commit a new scan would read, or null; the start dialog warns with it.",
+  })
+  @APIDocTypedResponseDecorator(AiScanEarlierRun)
+  @ApiErrorDecorator({ statusCode: 401, errors: [NotAuthenticated] })
+  @ApiErrorDecorator({ statusCode: 403, errors: [NotAuthorized] })
+  @ApiErrorDecorator({ statusCode: 404, errors: [EntityNotFound] })
+  @Get("earlier_run")
+  async earlierRun(
+    @AuthUser() user: AuthenticatedUser,
+    @Param("org_id") orgId: string,
+    @Param("project_id") projectId: string,
+  ): Promise<TypedResponse<AiScanEarlierRun | null>> {
+    return { data: await this.service.earlierRun(orgId, projectId, user) };
   }
 
   @ApiTags("AI scans")

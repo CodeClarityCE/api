@@ -217,4 +217,12 @@ export class AiScanView extends AiScan {
   })
   @Expose()
   cost_cap_usd!: number | null;
+
+  @ApiProperty({
+    nullable: true,
+    description:
+      "A queued scan's place among all queued scans, 1 being next; null unless queued.",
+  })
+  @Expose()
+  queue_position!: number | null;
 }
