@@ -6,6 +6,7 @@ import {
 } from "../../src/base_modules/analyses/analysis.entity";
 import { MemberRole } from "../../src/base_modules/organizations/memberships/orgMembership.types";
 import { AiScan } from "../../src/codeclarity_modules/ai_scans/ai-scan.entity";
+import { AiScanStatus } from "../../src/codeclarity_modules/ai_scans/ai-scans.types";
 import { Result } from "../../src/codeclarity_modules/results/result.entity";
 import { auditEntries, readAuditLog } from "../utils/audit-log";
 import { testHelper, type TestUser } from "../utils/integration-test-helper";
@@ -167,13 +168,16 @@ describe("AI scans switch, roles and visibility (integration)", () => {
     it("switching off cancels queued scans, keeps active ones and refuses new starts", async () => {
       await switchTo(true);
       const queued = await scanIn();
-      const running = await scanIn({ status: "running", step_seq: 2 });
-      const waiting = await scanIn({ status: "waiting_for_user" });
+      const running = await scanIn({
+        status: AiScanStatus.RUNNING,
+        step_seq: 2,
+      });
+      const waiting = await scanIn({ status: AiScanStatus.WAITING_FOR_USER });
 
       expect((await switchTo(false)).statusCode).toBe(200);
 
       expect(await scans().findOneByOrFail({ id: queued })).toMatchObject({
-        status: "stopped",
+        status: AiScanStatus.STOPPED,
         stop_reason: "AI scans were switched off.",
       });
       expect(
@@ -251,7 +255,7 @@ describe("AI scans switch, roles and visibility (integration)", () => {
     it("refuses start, stop, cancel and answer to a USER and an organization token", async () => {
       await switchTo(true);
       const queued = await scanIn();
-      const running = await scanIn({ status: "running" });
+      const running = await scanIn({ status: AiScanStatus.RUNNING });
       const secret = await issueToken();
       for (const token of [member.accessToken, secret]) {
         for (const id of [queued, running]) {
@@ -281,7 +285,7 @@ describe("AI scans switch, roles and visibility (integration)", () => {
     it("lets a MODERATOR cancel a queued scan and stop a running one", async () => {
       await switchTo(true);
       const queued = await scanIn();
-      const running = await scanIn({ status: "running" });
+      const running = await scanIn({ status: AiScanStatus.RUNNING });
       for (const id of [queued, running]) {
         const res = await testHelper.makeAuthenticatedRequest(
           "POST",
@@ -382,7 +386,7 @@ describe("AI scans switch, roles and visibility (integration)", () => {
 
     it("records a start and a stop at Low with the actor", async () => {
       await switchTo(true);
-      const id = await scanIn({ status: "running" });
+      const id = await scanIn({ status: AiScanStatus.RUNNING });
       await testHelper.makeAuthenticatedRequest(
         "POST",
         `${base}/${id}/stop`,
@@ -446,7 +450,7 @@ describe("AI scans switch, roles and visibility (integration)", () => {
     it("keeps source text, prompts and failure details out of entries", async () => {
       await switchTo(true);
       const id = await scanIn({
-        status: "stopped",
+        status: AiScanStatus.STOPPED,
         failure_reason: "model said: SELECT * FROM users",
       });
       await testHelper.makeAuthenticatedRequest(
