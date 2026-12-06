@@ -1,4 +1,4 @@
-import { ApiProperty } from "@nestjs/swagger";
+import { ApiProperty, OmitType } from "@nestjs/swagger";
 import { Expose } from "class-transformer";
 import {
   Column,
@@ -74,4 +74,24 @@ export class AiScanCheckpoint {
   @Expose()
   @Column("timestamptz")
   created_on!: Date;
+}
+
+/** Who answered a checkpoint, as the timeline shows it. */
+export class AiScanCheckpointDecider {
+  @ApiProperty()
+  @Expose()
+  id!: string;
+
+  @ApiProperty()
+  @Expose()
+  name!: string;
+}
+
+/** A checkpoint with who answered it; null when nobody did or the service answered itself. */
+export class AiScanCheckpointView extends OmitType(AiScanCheckpoint, [
+  "answered_by",
+] as const) {
+  @ApiProperty({ type: AiScanCheckpointDecider, nullable: true })
+  @Expose()
+  answered_by!: AiScanCheckpointDecider | null;
 }

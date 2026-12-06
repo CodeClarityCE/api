@@ -16,7 +16,7 @@ import {
 } from "src/types/error.types";
 
 import { AiScanView } from "./ai-scan.entity";
-import { AiScanCheckpoint } from "./ai-scan-checkpoint.entity";
+import { AiScanCheckpointView } from "./ai-scan-checkpoint.entity";
 import {
   AiScanNotActive,
   AiScansNotEnabled,
@@ -110,7 +110,7 @@ export class AiScansController {
   }
 
   @ApiTags("AI scans")
-  @APIDocTypedManyResponseDecorator(AiScanCheckpoint)
+  @APIDocTypedManyResponseDecorator(AiScanCheckpointView)
   @ApiErrorDecorator({ statusCode: 401, errors: [NotAuthenticated] })
   @ApiErrorDecorator({
     statusCode: 403,
@@ -123,7 +123,7 @@ export class AiScansController {
     @Param("org_id") orgId: string,
     @Param("project_id") projectId: string,
     @Param("ai_scan_id") scanId: string,
-  ): Promise<TypedResponse<AiScanCheckpoint[]>> {
+  ): Promise<TypedResponse<AiScanCheckpointView[]>> {
     return {
       data: await this.service.listCheckpoints(orgId, projectId, scanId, user),
     };
