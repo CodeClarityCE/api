@@ -1,6 +1,6 @@
 import { ApiProperty } from "@nestjs/swagger";
 import {
-  IsIn,
+  IsEnum,
   IsInt,
   IsObject,
   IsOptional,
@@ -24,9 +24,6 @@ export enum AiScanMode {
   UNATTENDED = "unattended",
 }
 
-// Unattended scans arrive in a later build.
-const STARTABLE_MODES: readonly AiScanMode[] = [AiScanMode.COMPANION];
-
 export enum AiScanSliceKind {
   EDGE = "edge",
   HANDLER = "handler",
@@ -38,8 +35,13 @@ export enum AiScanCheckpointStatus {
 }
 
 export class AiScanCreateBody {
-  @ApiProperty({ enum: STARTABLE_MODES, example: AiScanMode.COMPANION })
-  @IsIn(STARTABLE_MODES)
+  @ApiProperty({
+    enum: AiScanMode,
+    example: AiScanMode.COMPANION,
+    description:
+      "companion waits at each checkpoint for an answer; unattended answers each one itself and applies no suggestions.",
+  })
+  @IsEnum(AiScanMode)
   mode!: AiScanMode;
 
   @ApiProperty({

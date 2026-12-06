@@ -190,15 +190,30 @@ describe("AI scans (integration)", () => {
     expect(res.json().error_code).toBe("NotJavaScriptProject");
   });
 
-  it("refuses unattended mode until it ships", async () => {
+  it("queues an unattended scan", async () => {
     await analysis(AnalysisStatus.COMPLETED, new Date());
     const res = await testHelper.makeAuthenticatedRequest(
       "POST",
       base,
       moderator.accessToken,
-      {
-        mode: "unattended",
-      },
+      { mode: "unattended" },
+    );
+    expect(res.statusCode).toBe(201);
+    const scan = await testHelper
+      .getDataSource()
+      .getRepository(AiScan)
+      .findOneByOrFail({ id: res.json().id });
+    expect(scan.mode).toBe("unattended");
+    expect(scan.status).toBe("queued");
+  });
+
+  it("refuses an unknown mode", async () => {
+    await analysis(AnalysisStatus.COMPLETED, new Date());
+    const res = await testHelper.makeAuthenticatedRequest(
+      "POST",
+      base,
+      moderator.accessToken,
+      { mode: "smoke" },
     );
     expect(res.statusCode).toBe(400);
   });
