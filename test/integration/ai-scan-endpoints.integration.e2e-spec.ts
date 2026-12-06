@@ -6,6 +6,7 @@ import { MemberRole } from "../../src/base_modules/organizations/memberships/org
 import { Organization } from "../../src/base_modules/organizations/organization.entity";
 import { AiScan } from "../../src/codeclarity_modules/ai_scans/ai-scan.entity";
 import { AiScanEndpoint } from "../../src/codeclarity_modules/ai_scans/ai-scan-endpoint.entity";
+import { AiScanEndpointStatus } from "../../src/codeclarity_modules/ai_scans/ai-scan-endpoint.types";
 import {
   AiScanStepPublisher,
   type InMemoryAiScanStepPublisher,
@@ -219,7 +220,10 @@ describe("AI scan endpoints (integration)", () => {
 
     it("updates fields and asks for a new check when the model or URL changes", async () => {
       const id = await create();
-      await endpoints().update(id, { status: "ok", checked_at: new Date() });
+      await endpoints().update(id, {
+        status: AiScanEndpointStatus.OK,
+        checked_at: new Date(),
+      });
       const res = await call("PATCH", `/${id}`, admin, {
         name: "Renamed",
         model: "other:128k",
