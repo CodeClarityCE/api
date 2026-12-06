@@ -16,3 +16,7 @@ d6e50e1b93629290416b65cd61788ea289184d1a:src/base_modules/integrations/gitlab/gi
 fc6cffdf9ff5ac8d8727858d2bbd40de3303862b:test/integration/audit-log-integrations.integration.e2e-spec.ts:gitlab-pat-any-entropy:9
 d292630d622230be207226c7e06568a624b0f572:test/integration/gitlab-instance-url.integration.e2e-spec.ts:gitlab-pat-any-entropy:38
 c30ee03b45231df3c18bdb35005d30ac1fdbb5ce:test/integration/integration-link-roles.integration.e2e-spec.ts:gitlab-pat-any-entropy:19
+
+# The dev and test stacks' fixed SECRETS_ENCRYPTION_KEY, tracked on purpose; production generates its own.
+env/.env.dev:generic-api-key:66
+env/.env.test:generic-api-key:65
