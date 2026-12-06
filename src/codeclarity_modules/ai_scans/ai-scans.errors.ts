@@ -4,6 +4,7 @@ const errorMessages = {
   AiScansNotEnabled: "AI scans are not enabled on this instance.",
   NoFinishedAnalysis:
     "AI scans read the checkout of a finished analysis: run an analysis first.",
+  AiScanNotActive: "This AI scan has already ended.",
   NotJavaScriptProject:
     "AI scans cover JavaScript and TypeScript projects only in the preview.",
 } satisfies Record<string, string>;
@@ -45,6 +46,20 @@ export class NotJavaScriptProject extends PublicAPIError {
       NotJavaScriptProject.errorCode,
       NotJavaScriptProject.errorMessage,
       NotJavaScriptProject.statusCode,
+      cause,
+    );
+  }
+}
+
+export class AiScanNotActive extends PublicAPIError {
+  static readonly errorCode = "AiScanNotActive";
+  static errorMessage = errorMessages[AiScanNotActive.errorCode];
+  static statusCode = 409;
+  constructor(cause?: unknown) {
+    super(
+      AiScanNotActive.errorCode,
+      AiScanNotActive.errorMessage,
+      AiScanNotActive.statusCode,
       cause,
     );
   }

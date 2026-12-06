@@ -5,14 +5,19 @@ import { Analysis } from "src/base_modules/analyses/analysis.entity";
 import { Result } from "src/codeclarity_modules/results/result.entity";
 
 import { AiScan } from "./ai-scan.entity";
+import { AiScanStepPublisher } from "./ai-scan-step-publisher";
 import { AiScansController } from "./ai-scans.controller";
 import { AiScansService } from "./ai-scans.service";
+import { RabbitMqAiScanStepPublisher } from "./rabbitmq-ai-scan-step-publisher";
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([AiScan, Analysis, Result], "codeclarity"),
   ],
-  providers: [AiScansService],
+  providers: [
+    AiScansService,
+    { provide: AiScanStepPublisher, useClass: RabbitMqAiScanStepPublisher },
+  ],
   controllers: [AiScansController],
 })
 export class AiScansModule {}

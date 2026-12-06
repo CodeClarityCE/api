@@ -13,10 +13,13 @@ import {
   ProjectsRepository,
 } from "src/base_modules/shared/repositories";
 import { Result } from "src/codeclarity_modules/results/result.entity";
+import { CodeClarityLogger } from "src/services/logger.service";
 import { EntityNotFound } from "src/types/error.types";
 
 import { AiScan } from "./ai-scan.entity";
+import { AiScanStepPublisher } from "./ai-scan-step-publisher";
 import {
+  AiScanNotActive,
   AiScansNotEnabled,
   NoFinishedAnalysis,
   NotJavaScriptProject,
@@ -30,8 +33,13 @@ const FINISHED_ANALYSIS = [
   AnalysisStatus.SUCCESS,
 ];
 
+// The service's step that wraps up a stopped scan.
+const STOP_STEP = "stop";
+
 // The preview scans JS and TS only; the JavaScript SBOM plugin marks such a project.
 const JAVASCRIPT_SBOM_PLUGIN = "js-sbom";
+
+const STOPPED_BY_USER = "Stopped by a user.";
 
 // The preview stays hidden unless the instance turns it on.
 function aiScansEnabled(): boolean {
@@ -40,7 +48,10 @@ function aiScansEnabled(): boolean {
 
 @Injectable()
 export class AiScansService {
+  private readonly logger = CodeClarityLogger.forService("AiScans");
+
   constructor(
+    private readonly stepPublisher: AiScanStepPublisher,
     private readonly membershipsRepository: MembershipsRepository,
     private readonly projectsRepository: ProjectsRepository,
     @InjectRepository(AiScan, "codeclarity")
@@ -118,6 +129,94 @@ export class AiScansService {
     user: AuthenticatedUser,
   ): Promise<AiScan> {
     await this.authorize(orgId, projectId, user, MemberRole.USER);
+    return this.find(orgId, projectId, scanId);
+  }
+
+  /**
+   * Stops a scan: a queued one ends at once, a running one is asked to stop after its
+   * current model turn, and a waiting one gets the stop step (merge and citation check).
+   */
+  async stop(
+    orgId: string,
+    projectId: string,
+    scanId: string,
+    user: AuthenticatedUser,
+  ): Promise<void> {
+    await this.authorize(orgId, projectId, user, MemberRole.MODERATOR);
+    const by = {
+      stop_requested: true,
+      stop_reason: STOPPED_BY_USER,
+      stopped_by: { id: user.userId },
+    };
+    // Each update is guarded by the state it read, so a scan that moves on meanwhile is read again.
+    for (let tries = 0; tries < 3; tries++) {
+      const scan = await this.find(orgId, projectId, scanId);
+      switch (scan.status) {
+        case AiScanStatus.QUEUED: {
+          const res = await this.scans.update(
+            { id: scan.id, status: AiScanStatus.QUEUED },
+            { ...by, status: AiScanStatus.STOPPED, ended_on: new Date() },
+          );
+          if (res.affected) return;
+          break;
+        }
+        case AiScanStatus.RUNNING: {
+          if (scan.stop_requested) return;
+          const res = await this.scans.update(
+            {
+              id: scan.id,
+              status: AiScanStatus.RUNNING,
+              stop_requested: false,
+            },
+            by,
+          );
+          if (res.affected) return;
+          break;
+        }
+        case AiScanStatus.WAITING_FOR_USER: {
+          const seq = scan.step_seq + 1;
+          const res = await this.scans.update(
+            {
+              id: scan.id,
+              status: AiScanStatus.WAITING_FOR_USER,
+              step_seq: scan.step_seq,
+            },
+            {
+              ...by,
+              status: AiScanStatus.RUNNING,
+              step_seq: seq,
+              next_step: { kind: STOP_STEP },
+              stage: STOP_STEP,
+              heartbeat_at: new Date(),
+              step_attempt: 0,
+              requeued_at: null,
+            },
+          );
+          if (!res.affected) break;
+          try {
+            await this.stepPublisher.publish({ scanId: scan.id, seq });
+          } catch (error) {
+            // The service's reaper republishes the step once its heartbeat is stale.
+            this.logger.warn("Could not publish the AI scan stop step", {
+              aiScanId: scan.id,
+              projectId,
+              error: error instanceof Error ? error.message : String(error),
+            });
+          }
+          return;
+        }
+        default:
+          throw new AiScanNotActive();
+      }
+    }
+    throw new AiScanNotActive();
+  }
+
+  private async find(
+    orgId: string,
+    projectId: string,
+    scanId: string,
+  ): Promise<AiScan> {
     const scan = await this.scans.findOne({
       where: {
         id: scanId,
