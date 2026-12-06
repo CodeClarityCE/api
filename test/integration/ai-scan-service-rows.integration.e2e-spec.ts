@@ -114,16 +114,13 @@ describe("AI scan finding rows written by the service (integration)", () => {
   };
 
   beforeAll(async () => {
-    process.env["AI_SCANS_PREVIEW"] = "true";
     await testHelper.setupTestApp();
   });
   afterAll(async () => {
-    delete process.env["AI_SCANS_PREVIEW"];
     await testHelper.teardownTestApp();
   });
 
   beforeEach(async () => {
-    process.env["AI_SCANS_PREVIEW"] = "true";
     await testHelper.cleanDatabase();
     admin = await testHelper.createTestUser({
       email: "admin@ai-scan-service-rows.test",
