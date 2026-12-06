@@ -23,6 +23,7 @@ export enum NotificationContentType {
   FixAvailable = "fix_available",
   VulnSummary = "vuln_summary",
   AiScanFinished = "ai_scan_finished",
+  AiScanCheckpoint = "ai_scan_checkpoint",
 }
 
 @Entity()

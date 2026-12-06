@@ -35,6 +35,8 @@ export enum AiScanSliceKind {
 export enum AiScanCheckpointStatus {
   WAITING = "waiting",
   ANSWERED = "answered",
+  // Closed by the service when the scan ended before anyone answered.
+  UNANSWERED = "unanswered",
 }
 
 export class AiScanCreateBody {

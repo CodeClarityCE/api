@@ -9,6 +9,7 @@ import {
   AnalysisStatus,
 } from "src/base_modules/analyses/analysis.entity";
 import { AuthenticatedUser } from "src/base_modules/auth/auth.types";
+import { NotificationContentType } from "src/base_modules/notifications/notification.entity";
 import { OrganizationLoggerService } from "src/base_modules/organizations/log/organizationLogger.service";
 import { ActionType } from "src/base_modules/organizations/log/orgAuditLog.types";
 import { MemberRole } from "src/base_modules/organizations/memberships/orgMembership.types";
@@ -117,15 +118,43 @@ export class AiScansService {
     return counts;
   }
 
-  private async views(scans: AiScan[]): Promise<AiScanView[]> {
-    const counts = await this.counts(scans.map((s) => s.id));
+  private async views(
+    scans: AiScan[],
+    user: AuthenticatedUser,
+  ): Promise<AiScanView[]> {
+    const ids = scans.map((s) => s.id);
+    const counts = await this.counts(ids);
+    const attention = await this.attention(ids);
     return scans.map((scan) =>
       Object.assign(new AiScanView(), scan, {
         analysis_id: scan.analysis?.id ?? null,
         finding_count: counts.get(scan.id)?.listed ?? 0,
         new_finding_count: counts.get(scan.id)?.fresh ?? 0,
+        waiting_since: attention.get(scan.id)?.waiting_since ?? null,
+        started_by_me: attention.get(scan.id)?.starter === user.userId,
       }),
     );
+  }
+
+  // Who started each scan, and since when a waiting one waits at its checkpoint.
+  private async attention(
+    scanIds: string[],
+  ): Promise<
+    Map<string, { starter: string | null; waiting_since: Date | null }>
+  > {
+    const rows: {
+      id: string;
+      starter: string | null;
+      waiting_since: Date | null;
+    }[] = await this.scans.query(
+      `SELECT s.id, s."createdById" AS starter, c.created_on AS waiting_since
+       FROM ai_scan s
+       LEFT JOIN ai_scan_checkpoint c
+         ON c."scanId" = s.id AND c.status = $2 AND s.status = $3
+       WHERE s.id = ANY($1)`,
+      [scanIds, AiScanCheckpointStatus.WAITING, AiScanStatus.WAITING_FOR_USER],
+    );
+    return new Map(rows.map((r) => [r.id, r]));
   }
 
   private async authorize(
@@ -198,7 +227,7 @@ export class AiScansService {
       order: { created_on: "DESC" },
       take: 100,
     });
-    return this.views(scans);
+    return this.views(scans, user);
   }
 
   async get(
@@ -338,6 +367,10 @@ export class AiScansService {
       relations: { answered_by: true },
     });
     if (!cp) throw new EntityNotFound();
+    // A checkpoint closed unanswered belongs to a scan that has ended.
+    if (cp.status === AiScanCheckpointStatus.UNANSWERED) {
+      throw new AiScanNotActive();
+    }
     if (cp.status !== AiScanCheckpointStatus.WAITING) throw answeredBy(cp);
     const errors = checkDecision(
       cp.view as unknown as CheckpointView,
@@ -383,6 +416,11 @@ export class AiScansService {
       );
       // Rolls the answer back too.
       if (!moved.affected) throw new AiScanNotActive();
+      // The starter no longer needs telling.
+      await tx.query(
+        `DELETE FROM notification WHERE content_type = $1 AND content->>'checkpoint_id' = $2`,
+        [NotificationContentType.AiScanCheckpoint, cp.id],
+      );
       return scan.step_seq + 1;
     });
     if (seq === null) {
@@ -487,7 +525,7 @@ export class AiScansService {
       where: { project: { id: projectId }, status: In(FINISHED_ANALYSIS) },
       order: { created_on: "DESC" },
     });
-    const [view] = await this.views([withRelations]);
+    const [view] = await this.views([withRelations], user);
     return Object.assign(view!, {
       latest_analysis_commit: latest?.commit_hash ?? null,
       link_base: linkBase(withRelations.project, scan.source_commit),

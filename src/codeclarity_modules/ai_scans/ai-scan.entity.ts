@@ -180,4 +180,15 @@ export class AiScanView extends AiScan {
   })
   @Expose()
   link_base?: string | null;
+
+  @ApiProperty({
+    nullable: true,
+    description: "When the waiting checkpoint was shown; null unless waiting.",
+  })
+  @Expose()
+  waiting_since!: Date | null;
+
+  @ApiProperty({ description: "Whether the requesting user started the scan." })
+  @Expose()
+  started_by_me!: boolean;
 }

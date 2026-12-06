@@ -179,9 +179,14 @@ export class AiScanSweep
     scan: AiScan,
     findingCount: number,
   ): Promise<void> {
+    const findings = `${findingCount} finding${findingCount === 1 ? "" : "s"}`;
+    // A stop the service decided, such as no answer for 30 days, says why.
+    const stopped = scan.status === AiScanStatus.STOPPED && scan.stop_reason;
     const notification = manager.create(Notification, {
-      title: "AI scan finished",
-      description: `The AI scan of ${scan.project.name} ended (${scan.status}) with ${findingCount} finding${findingCount === 1 ? "" : "s"} to review.`,
+      title: stopped ? "AI scan stopped" : "AI scan finished",
+      description: stopped
+        ? `The AI scan of ${scan.project.name} stopped: ${scan.stop_reason} ${findings} to review.`
+        : `The AI scan of ${scan.project.name} ended (${scan.status}) with ${findings} to review.`,
       type: NotificationType.Info,
       content_type: NotificationContentType.AiScanFinished,
       content: {
