@@ -22,6 +22,14 @@ const errorMessages = {
     "The base URL resolves to a private, loopback or link-local address; the operator must list its host in AI_SCAN_ALLOWED_PRIVATE_HOSTS.",
   AiScanEndpointUnavailable:
     "This endpoint is removed or fails its check: choose another or test it again.",
+  AiScanEndpointConsentRequired:
+    "Scans on a hosted endpoint need an ADMIN's recorded consent to send code to the provider.",
+  AiScanPriceTableRequired:
+    "There are no shipped prices for this model: enter its price table.",
+  AiScanEndpointIncomplete:
+    "A hosted endpoint needs an API key and a maximum cost per scan.",
+  AiScanSecretsUnavailable:
+    "Hosted endpoint keys cannot be stored or read: the operator has not set SECRETS_ENCRYPTION_KEY.",
 } satisfies Record<string, string>;
 
 export class AiScansNotEnabled extends PublicAPIError {
@@ -195,6 +203,62 @@ export class AiScanEndpointUnavailable extends PublicAPIError {
       AiScanEndpointUnavailable.errorCode,
       AiScanEndpointUnavailable.errorMessage,
       AiScanEndpointUnavailable.statusCode,
+      cause,
+    );
+  }
+}
+
+export class AiScanEndpointConsentRequired extends PublicAPIError {
+  static readonly errorCode = "AiScanEndpointConsentRequired";
+  static errorMessage = errorMessages[AiScanEndpointConsentRequired.errorCode];
+  static statusCode = 409;
+  constructor(cause?: unknown) {
+    super(
+      AiScanEndpointConsentRequired.errorCode,
+      AiScanEndpointConsentRequired.errorMessage,
+      AiScanEndpointConsentRequired.statusCode,
+      cause,
+    );
+  }
+}
+
+export class AiScanPriceTableRequired extends PublicAPIError {
+  static readonly errorCode = "AiScanPriceTableRequired";
+  static errorMessage = errorMessages[AiScanPriceTableRequired.errorCode];
+  static statusCode = 400;
+  constructor(cause?: unknown) {
+    super(
+      AiScanPriceTableRequired.errorCode,
+      AiScanPriceTableRequired.errorMessage,
+      AiScanPriceTableRequired.statusCode,
+      cause,
+    );
+  }
+}
+
+export class AiScanEndpointIncomplete extends PublicAPIError {
+  static readonly errorCode = "AiScanEndpointIncomplete";
+  static errorMessage = errorMessages[AiScanEndpointIncomplete.errorCode];
+  static statusCode = 400;
+  constructor(cause?: unknown) {
+    super(
+      AiScanEndpointIncomplete.errorCode,
+      AiScanEndpointIncomplete.errorMessage,
+      AiScanEndpointIncomplete.statusCode,
+      cause,
+    );
+  }
+}
+
+export class AiScanSecretsUnavailable extends PublicAPIError {
+  static readonly errorCode = "AiScanSecretsUnavailable";
+  static errorMessage = errorMessages[AiScanSecretsUnavailable.errorCode];
+  static statusCode = 503;
+  constructor(cause?: unknown) {
+    super(
+      AiScanSecretsUnavailable.errorCode,
+      AiScanSecretsUnavailable.errorMessage,
+      AiScanSecretsUnavailable.statusCode,
       cause,
     );
   }

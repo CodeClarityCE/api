@@ -1,19 +1,91 @@
 import { ApiProperty } from "@nestjs/swagger";
+import { Type } from "class-transformer";
 import {
   IsEnum,
   IsInt,
   IsNotEmpty,
+  IsNumber,
   IsOptional,
   IsString,
   IsUrl,
+  IsUUID,
   Max,
   MaxLength,
   Min,
+  ValidateIf,
+  ValidateNested,
 } from "class-validator";
 
 export enum AiScanEndpointKind {
   OLLAMA = "ollama",
+  ANTHROPIC = "anthropic",
 }
+
+/** Where Anthropic endpoints send requests unless the ADMIN gives another base URL. */
+export const ANTHROPIC_BASE_URL = "https://api.anthropic.com";
+
+/** The model a new Anthropic endpoint uses unless the ADMIN picks another. */
+export const ANTHROPIC_DEFAULT_MODEL = "claude-opus-5-5";
+
+/** USD per million tokens; cache_write is the 1-hour cache write price. */
+export class PriceTable {
+  @ApiProperty({ example: 4 })
+  @IsNumber()
+  @Min(0)
+  @Max(10000)
+  input!: number;
+
+  @ApiProperty({ example: 20 })
+  @IsNumber()
+  @Min(0)
+  @Max(10000)
+  output!: number;
+
+  @ApiProperty({ example: 8, description: "1-hour prompt cache writes." })
+  @IsNumber()
+  @Min(0)
+  @Max(10000)
+  cache_write!: number;
+
+  @ApiProperty({ example: 0.2 })
+  @IsNumber()
+  @Min(0)
+  @Max(10000)
+  cache_read!: number;
+}
+
+/**
+ * Prices shipped with this release for known models, in USD per million tokens (Anthropic's list
+ * prices; 1-hour cache writes are twice the input price). ADMINs check them against their contract.
+ */
+export const ANTHROPIC_PRICES: Readonly<Record<string, PriceTable>> = {
+  "claude-opus-5-5": { input: 4, output: 20, cache_write: 8, cache_read: 0.2 },
+  "claude-opus-5": { input: 5, output: 25, cache_write: 10, cache_read: 0.5 },
+  "claude-opus-4-8": { input: 5, output: 25, cache_write: 10, cache_read: 0.5 },
+  "claude-sonnet-5-5": {
+    input: 2,
+    output: 10,
+    cache_write: 4,
+    cache_read: 0.1,
+  },
+  "claude-sonnet-5": { input: 2, output: 10, cache_write: 4, cache_read: 0.2 },
+  "claude-fable-5-2": {
+    input: 8,
+    output: 40,
+    cache_write: 16,
+    cache_read: 0.2,
+  },
+};
+
+/** Default concurrent scans per endpoint kind. */
+export const DEFAULT_MAX_CONCURRENT_SCANS: Record<AiScanEndpointKind, number> =
+  {
+    [AiScanEndpointKind.OLLAMA]: 1,
+    [AiScanEndpointKind.ANTHROPIC]: 4,
+  };
+
+const isAnthropic = (o: { kind?: AiScanEndpointKind }): boolean =>
+  o.kind === AiScanEndpointKind.ANTHROPIC;
 
 // unchecked until the first preflight; failing keeps the error in status_error.
 export enum AiScanEndpointStatus {
@@ -52,30 +124,95 @@ export class AiScanEndpointCreateBody {
 
   @ApiProperty({
     example: "qwen4-35b-a3b-scan:128k",
-    description: "Model tag.",
+    required: false,
+    description: `Model tag; Anthropic defaults to ${ANTHROPIC_DEFAULT_MODEL}.`,
   })
+  @ValidateIf(
+    (o: AiScanEndpointCreateBody) => !isAnthropic(o) || o.model !== undefined,
+  )
   @IsString()
   @IsNotEmpty()
   @MaxLength(200)
-  model!: string;
+  model?: string;
 
-  @ApiProperty({ example: "http://ollama.lan:11434" })
+  @ApiProperty({
+    example: "http://ollama.lan:11434",
+    required: false,
+    description: `Required for Ollama; Anthropic defaults to ${ANTHROPIC_BASE_URL}.`,
+  })
+  @ValidateIf(
+    (o: AiScanEndpointCreateBody) =>
+      !isAnthropic(o) || o.base_url !== undefined,
+  )
   @IsUrl(URL_OPTIONS)
   @MaxLength(500)
-  base_url!: string;
+  base_url?: string;
 
-  @ApiProperty({ required: false, default: MIN_CONTEXT_LENGTH })
+  @ApiProperty({
+    required: false,
+    default: MIN_CONTEXT_LENGTH,
+    description: "Ollama only.",
+  })
   @IsOptional()
   @IsInt()
   @Min(MIN_CONTEXT_LENGTH)
   context_length?: number;
 
-  @ApiProperty({ required: false, default: 1 })
+  @ApiProperty({
+    required: false,
+    description: "Default 1 for Ollama, 4 for Anthropic.",
+  })
   @IsOptional()
   @IsInt()
   @Min(1)
   @Max(16)
   max_concurrent_scans?: number;
+
+  @ApiProperty({
+    required: false,
+    writeOnly: true,
+    description: "Anthropic only, required: the API key. Never returned.",
+  })
+  @ValidateIf(
+    (o: AiScanEndpointVerifyBody) =>
+      isAnthropic(o) && o.endpoint_id === undefined,
+  )
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(500)
+  api_key?: string;
+
+  @ApiProperty({
+    required: false,
+    type: PriceTable,
+    description:
+      "Anthropic only; prefilled for known models, required for others.",
+  })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => PriceTable)
+  price_table?: PriceTable;
+
+  @ApiProperty({
+    required: false,
+    description: "Anthropic only, required: the most one scan may cost.",
+  })
+  @ValidateIf((o: AiScanEndpointCreateBody) => isAnthropic(o))
+  @IsNumber()
+  @Min(0.01)
+  @Max(100000)
+  max_cost_per_scan_usd?: number;
+}
+
+/** Unsaved values to check; for a saved Anthropic endpoint, endpoint_id lends its stored key. */
+export class AiScanEndpointVerifyBody extends AiScanEndpointCreateBody {
+  @ApiProperty({
+    required: false,
+    description: "A saved endpoint whose key to use when api_key is left out.",
+  })
+  @IsOptional()
+  @IsUUID()
+  endpoint_id?: string;
 }
 
 export class AiScanEndpointUpdateBody {
@@ -116,6 +253,43 @@ export class AiScanEndpointUpdateBody {
   @Min(1)
   @Max(16)
   max_concurrent_scans?: number;
+
+  @ApiProperty({
+    required: false,
+    writeOnly: true,
+    description:
+      "Replaces the API key; running scans use it at their next request.",
+  })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(500)
+  api_key?: string;
+
+  @ApiProperty({ required: false, type: PriceTable })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => PriceTable)
+  price_table?: PriceTable;
+
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsNumber()
+  @Min(0.01)
+  @Max(100000)
+  max_cost_per_scan_usd?: number;
+}
+
+/** The release-shipped prices that prefill the form. */
+export class AnthropicPrices {
+  @ApiProperty({ example: ANTHROPIC_DEFAULT_MODEL })
+  default_model!: string;
+
+  @ApiProperty({
+    description: "USD per million tokens, by model id.",
+    additionalProperties: { $ref: "#/components/schemas/PriceTable" },
+  })
+  models!: Record<string, PriceTable>;
 }
 
 /** What a preflight found: ok, or the error that stops scans. */
@@ -179,4 +353,19 @@ export class AiScanEndpointView {
 
   @ApiProperty({ required: false })
   created_on?: Date;
+
+  @ApiProperty({
+    required: false,
+    nullable: true,
+    type: String,
+    description:
+      "Anthropic: the key's last 4 characters, the only part ever shown.",
+  })
+  api_key_last4?: string | null;
+
+  @ApiProperty({ required: false, nullable: true, type: PriceTable })
+  price_table?: PriceTable | null;
+
+  @ApiProperty({ required: false, nullable: true, type: Number })
+  max_cost_per_scan_usd?: number | null;
 }

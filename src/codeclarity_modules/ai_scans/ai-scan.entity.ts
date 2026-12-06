@@ -76,6 +76,16 @@ export class AiScan {
   @Column({ type: "jsonb", nullable: true })
   endpoint!: Record<string, unknown> | null;
 
+  // What a hosted scan has spent so far; the service adds each model turn's cost.
+  @ApiProperty({
+    nullable: true,
+    type: Number,
+    description: "Running cost in USD on a hosted endpoint; null otherwise.",
+  })
+  @Expose()
+  @Column({ type: "double precision", default: 0 })
+  cost_usd!: number | null;
+
   @ApiProperty({ required: false, nullable: true })
   @Expose()
   @Column({ type: "varchar", length: 64, nullable: true })
@@ -198,4 +208,13 @@ export class AiScanView extends AiScan {
   @ApiProperty({ description: "Whether the requesting user started the scan." })
   @Expose()
   started_by_me!: boolean;
+
+  @ApiProperty({
+    nullable: true,
+    type: Number,
+    description:
+      "The scan's cost cap in USD on a hosted endpoint; null otherwise.",
+  })
+  @Expose()
+  cost_cap_usd!: number | null;
 }

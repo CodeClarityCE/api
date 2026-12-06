@@ -6,6 +6,7 @@ import { DataSource, type MigrationInterface } from "typeorm";
 import { AddAiScans1797033600000 } from "../../src/migrations/codeclarity/1797033600000-AddAiScans";
 import { AddAiScanFindingReviews1841356800000 } from "../../src/migrations/codeclarity/1841356800000-AddAiScanFindingReviews";
 import { AddAiScanEndpoints1841702400000 } from "../../src/migrations/codeclarity/1841702400000-AddAiScanEndpoints";
+import { AddAnthropicAiScanEndpoints1841788800000 } from "../../src/migrations/codeclarity/1841788800000-AddAnthropicAiScanEndpoints";
 import { AddAiScanRecordDeletedAt1842393600000 } from "../../src/migrations/codeclarity/1842393600000-AddAiScanRecordDeletedAt";
 import { AddAiScanPipeline1842739200000 } from "../../src/migrations/codeclarity/1842739200000-AddAiScanPipeline";
 import { AddAiScanRecovery1842825600000 } from "../../src/migrations/codeclarity/1842825600000-AddAiScanRecovery";
@@ -15,6 +16,7 @@ const AI_SCAN_MIGRATIONS = [
   AddAiScans1797033600000,
   AddAiScanFindingReviews1841356800000,
   AddAiScanEndpoints1841702400000,
+  AddAnthropicAiScanEndpoints1841788800000,
   AddAiScanRecordDeletedAt1842393600000,
   AddAiScanPipeline1842739200000,
   AddAiScanRecovery1842825600000,

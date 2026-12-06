@@ -35,12 +35,14 @@ import { AiScanEndpoint } from "./ai-scan-endpoint.entity";
 import {
   AiScanEndpointKind,
   AiScanEndpointStatus,
+  type PriceTable,
 } from "./ai-scan-endpoint.types";
 import { AiScanFinding } from "./ai-scan-finding.entity";
 import { hiddenBehind } from "./ai-scan-finding-view";
 import { AiScanRecordFetcher } from "./ai-scan-record-fetcher";
 import { AiScanStepPublisher } from "./ai-scan-step-publisher";
 import {
+  AiScanEndpointConsentRequired,
   AiScanEndpointUnavailable,
   AiScanNotActive,
   AiScanRecordDeleted,
@@ -85,6 +87,20 @@ interface FrozenEndpoint {
   baseUrl: string;
   contextLength: number | null;
   maxConcurrentScans: number;
+  // Hosted endpoints only; the key is never frozen, the service reads it at every request.
+  priceTable?: PriceTable;
+  maxCostPerScanUsd?: number;
+  consentId?: string;
+}
+
+// A hosted scan's running cost against its frozen cap; both null on Ollama.
+function costOf(scan: AiScan): {
+  cost_usd: number | null;
+  cost_cap_usd: number | null;
+} {
+  const cap = scan.endpoint?.["maxCostPerScanUsd"];
+  if (typeof cap !== "number") return { cost_usd: null, cost_cap_usd: null };
+  return { cost_usd: scan.cost_usd ?? 0, cost_cap_usd: cap };
 }
 
 @Injectable()
@@ -151,6 +167,7 @@ export class AiScansService {
         new_finding_count: counts.get(scan.id)?.fresh ?? 0,
         waiting_since: attention.get(scan.id)?.waiting_since ?? null,
         started_by_me: attention.get(scan.id)?.starter === user.userId,
+        ...costOf(scan),
       }),
     );
   }
@@ -541,7 +558,7 @@ export class AiScansService {
     if (!e || e.removed || e.status === AiScanEndpointStatus.FAILING) {
       throw new AiScanEndpointUnavailable();
     }
-    return {
+    const frozen: FrozenEndpoint = {
       id: e.id,
       name: e.name,
       kind: e.kind,
@@ -550,6 +567,27 @@ export class AiScansService {
       contextLength: e.context_length,
       maxConcurrentScans: e.max_concurrent_scans,
     };
+    if (e.kind !== AiScanEndpointKind.ANTHROPIC) return frozen;
+    const consentId = await this.hostedConsent(e);
+    if (consentId === null || !e.price_table || !e.max_cost_per_scan_usd) {
+      throw new AiScanEndpointConsentRequired();
+    }
+    return {
+      ...frozen,
+      priceTable: e.price_table,
+      maxCostPerScanUsd: e.max_cost_per_scan_usd,
+      consentId,
+    };
+  }
+
+  /**
+   * The id of the consent a hosted scan may run under, or null. Consent arrives with #519, so
+   * no hosted endpoint is usable until then; #519 replaces this with its consent lookup.
+   */
+  private async hostedConsent(
+    _endpoint: AiScanEndpoint,
+  ): Promise<string | null> {
+    return null;
   }
 
   private async audit(
