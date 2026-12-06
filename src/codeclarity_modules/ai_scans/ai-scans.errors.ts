@@ -10,6 +10,10 @@ const errorMessages = {
   InvalidCheckpointDecision:
     "The decision does not fit this checkpoint: see decision_errors.",
   CheckpointAlreadyAnswered: "Someone already answered this checkpoint.",
+  ReviewStatementRequired:
+    "False positive and Accepted risk need a statement saying why.",
+  InvalidReviewExpiry:
+    "Accepted risk needs an expiry in the future, at most 365 days ahead.",
 } satisfies Record<string, string>;
 
 export class AiScansNotEnabled extends PublicAPIError {
@@ -49,6 +53,34 @@ export class NotJavaScriptProject extends PublicAPIError {
       NotJavaScriptProject.errorCode,
       NotJavaScriptProject.errorMessage,
       NotJavaScriptProject.statusCode,
+      cause,
+    );
+  }
+}
+
+export class ReviewStatementRequired extends PublicAPIError {
+  static readonly errorCode = "ReviewStatementRequired";
+  static errorMessage = errorMessages[ReviewStatementRequired.errorCode];
+  static statusCode = 400;
+  constructor(cause?: unknown) {
+    super(
+      ReviewStatementRequired.errorCode,
+      ReviewStatementRequired.errorMessage,
+      ReviewStatementRequired.statusCode,
+      cause,
+    );
+  }
+}
+
+export class InvalidReviewExpiry extends PublicAPIError {
+  static readonly errorCode = "InvalidReviewExpiry";
+  static errorMessage = errorMessages[InvalidReviewExpiry.errorCode];
+  static statusCode = 400;
+  constructor(cause?: unknown) {
+    super(
+      InvalidReviewExpiry.errorCode,
+      InvalidReviewExpiry.errorMessage,
+      InvalidReviewExpiry.statusCode,
       cause,
     );
   }
