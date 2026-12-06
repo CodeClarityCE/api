@@ -940,7 +940,7 @@ describe("ProjectService", () => {
     const analysesRepo = () =>
       service["repos"].analyses as jest.Mocked<AnalysesRepository>;
     const fileRepo = () => service["repos"].file as jest.Mocked<FileRepository>;
-    const mockManager = { tx: true };
+    const mockManager = { tx: true, query: jest.fn().mockResolvedValue([]) };
     let calls: string[];
 
     beforeEach(() => {
