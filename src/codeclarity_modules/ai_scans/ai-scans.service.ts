@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { In, Repository } from "typeorm";
+import type { QueryDeepPartialEntity } from "typeorm/query-builder/QueryPartialEntity";
 
 import {
   Analysis,
@@ -17,14 +18,23 @@ import { CodeClarityLogger } from "src/services/logger.service";
 import { EntityNotFound } from "src/types/error.types";
 
 import { AiScan } from "./ai-scan.entity";
+import { AiScanCheckpoint } from "./ai-scan-checkpoint.entity";
 import { AiScanStepPublisher } from "./ai-scan-step-publisher";
 import {
   AiScanNotActive,
   AiScansNotEnabled,
+  CheckpointAlreadyAnswered,
+  InvalidCheckpointDecision,
   NoFinishedAnalysis,
   NotJavaScriptProject,
 } from "./ai-scans.errors";
-import { AiScanCreateBody, AiScanStatus } from "./ai-scans.types";
+import {
+  AiScanCheckpointAnswerBody,
+  AiScanCheckpointStatus,
+  AiScanCreateBody,
+  AiScanStatus,
+} from "./ai-scans.types";
+import { checkDecision, type CheckpointView } from "./checkpoint-decision";
 
 // Analysis statuses that leave a checkout the scan can copy.
 const FINISHED_ANALYSIS = [
@@ -35,6 +45,9 @@ const FINISHED_ANALYSIS = [
 
 // The service's step that wraps up a stopped scan.
 const STOP_STEP = "stop";
+
+// The service's step that applies a checkpoint answer.
+const APPLY_STEP = "apply";
 
 // The preview scans JS and TS only; the JavaScript SBOM plugin marks such a project.
 const JAVASCRIPT_SBOM_PLUGIN = "js-sbom";
@@ -56,6 +69,8 @@ export class AiScansService {
     private readonly projectsRepository: ProjectsRepository,
     @InjectRepository(AiScan, "codeclarity")
     private readonly scans: Repository<AiScan>,
+    @InjectRepository(AiScanCheckpoint, "codeclarity")
+    private readonly checkpoints: Repository<AiScanCheckpoint>,
     @InjectRepository(Analysis, "codeclarity")
     private readonly analyses: Repository<Analysis>,
     @InjectRepository(Result, "codeclarity")
@@ -212,6 +227,108 @@ export class AiScansService {
     throw new AiScanNotActive();
   }
 
+  /** The scan's checkpoints, oldest first. */
+  async listCheckpoints(
+    orgId: string,
+    projectId: string,
+    scanId: string,
+    user: AuthenticatedUser,
+  ): Promise<AiScanCheckpoint[]> {
+    await this.authorize(orgId, projectId, user, MemberRole.USER);
+    await this.find(orgId, projectId, scanId);
+    return this.checkpoints.find({
+      where: { scan: { id: scanId } },
+      order: { seq: "ASC" },
+    });
+  }
+
+  /**
+   * Stores a checkpoint answer and hands the waiting scan the step that applies it.
+   * @throws {InvalidCheckpointDecision} When the decision does not fit the checkpoint's view
+   * @throws {CheckpointAlreadyAnswered} When someone answered first
+   * @throws {AiScanNotActive} When the scan is no longer waiting
+   */
+  async answerCheckpoint(
+    orgId: string,
+    projectId: string,
+    scanId: string,
+    checkpointId: string,
+    body: AiScanCheckpointAnswerBody,
+    user: AuthenticatedUser,
+  ): Promise<void> {
+    await this.authorize(orgId, projectId, user, MemberRole.MODERATOR);
+    await this.find(orgId, projectId, scanId);
+    const cp = await this.checkpoints.findOne({
+      where: { id: checkpointId, scan: { id: scanId } },
+      relations: { answered_by: true },
+    });
+    if (!cp) throw new EntityNotFound();
+    if (cp.status !== AiScanCheckpointStatus.WAITING) throw answeredBy(cp);
+    const errors = checkDecision(
+      cp.view as unknown as CheckpointView,
+      body.decision,
+    );
+    if (errors.length > 0) throw new InvalidCheckpointDecision(errors);
+
+    // Both updates are guarded, so a second answer or a stop meanwhile changes nothing.
+    const seq = await this.checkpoints.manager.transaction(async (tx) => {
+      const answered = await tx.update(
+        AiScanCheckpoint,
+        { id: cp.id, status: AiScanCheckpointStatus.WAITING },
+        {
+          status: AiScanCheckpointStatus.ANSWERED,
+          // The jsonb column takes the decision object as it came.
+          decision: body.decision as QueryDeepPartialEntity<
+            Record<string, unknown>
+          >,
+          answered_by: { id: user.userId },
+          answered_on: new Date(),
+          decision_ms: body.decision_ms,
+          why_count: body.why_count,
+        },
+      );
+      if (!answered.affected) return null;
+      const scan = await tx.findOneByOrFail(AiScan, { id: scanId });
+      const moved = await tx.update(
+        AiScan,
+        {
+          id: scanId,
+          status: AiScanStatus.WAITING_FOR_USER,
+          step_seq: scan.step_seq,
+        },
+        {
+          status: AiScanStatus.RUNNING,
+          step_seq: scan.step_seq + 1,
+          next_step: { kind: APPLY_STEP, checkpointId: cp.id },
+          stage: APPLY_STEP,
+          heartbeat_at: new Date(),
+          step_attempt: 0,
+          requeued_at: null,
+        },
+      );
+      // Rolls the answer back too.
+      if (!moved.affected) throw new AiScanNotActive();
+      return scan.step_seq + 1;
+    });
+    if (seq === null) {
+      const now = await this.checkpoints.findOneOrFail({
+        where: { id: cp.id },
+        relations: { answered_by: true },
+      });
+      throw answeredBy(now);
+    }
+    try {
+      await this.stepPublisher.publish({ scanId, seq });
+    } catch (error) {
+      // The service's reaper republishes the step once its heartbeat is stale.
+      this.logger.warn("Could not publish the AI scan apply step", {
+        aiScanId: scanId,
+        projectId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
   private async find(
     orgId: string,
     projectId: string,
@@ -227,4 +344,14 @@ export class AiScansService {
     if (!scan) throw new EntityNotFound();
     return scan;
   }
+}
+
+function answeredBy(cp: AiScanCheckpoint): CheckpointAlreadyAnswered {
+  const by = cp.answered_by
+    ? {
+        id: cp.answered_by.id,
+        name: `${cp.answered_by.first_name} ${cp.answered_by.last_name}`,
+      }
+    : null;
+  return new CheckpointAlreadyAnswered(by, cp.answered_on);
 }

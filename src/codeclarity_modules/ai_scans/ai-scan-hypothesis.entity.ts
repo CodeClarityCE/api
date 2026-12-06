@@ -39,12 +39,16 @@ export class AiScanHypothesis {
   @Column({ type: "varchar", length: 10, nullable: true })
   severity!: string | null;
 
-  // Rule (=) and model (~) overlaps with other items.
+  // Overlaps with other items: "= H4" by rule, "~ H4" by the model.
   @Column({ type: "jsonb", default: () => "'[]'" })
-  overlap!: { key: string; by: "rule" | "model" }[];
+  overlap!: string[];
 
   @Column({ type: "varchar", length: 20 })
   status!: string;
+
+  // Reason, source, pick and stop details, as the service wrote them.
+  @Column({ type: "jsonb", nullable: true })
+  detail!: Record<string, unknown> | null;
 
   @Column("timestamptz")
   created_on!: Date;

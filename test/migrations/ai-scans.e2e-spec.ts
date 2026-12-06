@@ -4,11 +4,13 @@ import { Client } from "pg";
 import { DataSource, type MigrationInterface } from "typeorm";
 
 import { AddAiScans1797033600000 } from "../../src/migrations/codeclarity/1797033600000-AddAiScans";
+import { AddAiScanPipeline1842739200000 } from "../../src/migrations/codeclarity/1842739200000-AddAiScanPipeline";
 import { AddAiScanRecovery1842825600000 } from "../../src/migrations/codeclarity/1842825600000-AddAiScanRecovery";
 
 // The AI scan migrations, oldest first.
 const AI_SCAN_MIGRATIONS = [
   AddAiScans1797033600000,
+  AddAiScanPipeline1842739200000,
   AddAiScanRecovery1842825600000,
 ];
 

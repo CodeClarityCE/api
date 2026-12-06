@@ -1,0 +1,290 @@
+import { Analysis } from "../../src/base_modules/analyses/analysis.entity";
+import { MemberRole } from "../../src/base_modules/organizations/memberships/orgMembership.types";
+import { AiScan } from "../../src/codeclarity_modules/ai_scans/ai-scan.entity";
+import { AiScanCheckpoint } from "../../src/codeclarity_modules/ai_scans/ai-scan-checkpoint.entity";
+import {
+  AiScanStepPublisher,
+  type InMemoryAiScanStepPublisher,
+} from "../../src/codeclarity_modules/ai_scans/ai-scan-step-publisher";
+import {
+  AiScanCheckpointStatus,
+  AiScanStatus,
+} from "../../src/codeclarity_modules/ai_scans/ai-scans.types";
+import { testHelper, type TestUser } from "../utils/integration-test-helper";
+
+// A triage checkpoint as the service stores it.
+const TRIAGE_VIEW = {
+  seq: 2,
+  kind: "triage",
+  items: [
+    {
+      id: "H1",
+      type: "hypothesis",
+      summary: "Admin route skips the role check",
+      slice: "S1",
+      focus: "broken-access-control",
+      suggestion: { action: "accept", rule: "picked" },
+    },
+    { id: "H2", type: "hypothesis", summary: "Login has no rate limit" },
+  ],
+  slices: [{ id: "S1", title: "HTTP server" }],
+  catalog: ["injection", "xss", "broken-access-control", "authentication"],
+  progress: { hypothesesLeft: 2, pass: 0, passMax: 12 },
+};
+
+describe("AI scan checkpoints (integration)", () => {
+  let moderator: TestUser;
+  let member: TestUser;
+  let base: string;
+  let scanId: string;
+  let checkpointId: string;
+
+  const published = (): InMemoryAiScanStepPublisher =>
+    testHelper
+      .getApp()
+      .get<AiScanStepPublisher, InMemoryAiScanStepPublisher>(
+        AiScanStepPublisher,
+      );
+  const scans = () => testHelper.getDataSource().getRepository(AiScan);
+  const checkpoints = () =>
+    testHelper.getDataSource().getRepository(AiScanCheckpoint);
+  const answer = (body: unknown, token = moderator.accessToken) =>
+    testHelper.makeAuthenticatedRequest(
+      "POST",
+      `${base}/${scanId}/checkpoints/${checkpointId}/answer`,
+      token,
+      body,
+    );
+
+  beforeAll(async () => {
+    process.env["AI_SCANS_PREVIEW"] = "true";
+    await testHelper.setupTestApp();
+  });
+  afterAll(async () => {
+    delete process.env["AI_SCANS_PREVIEW"];
+    await testHelper.teardownTestApp();
+  });
+
+  // A scan waiting at a triage checkpoint, as the service leaves it.
+  beforeEach(async () => {
+    process.env["AI_SCANS_PREVIEW"] = "true";
+    published().published.length = 0;
+    await testHelper.cleanDatabase();
+    moderator = await testHelper.createTestUser({
+      email: "moderator@ai-checkpoints.test",
+      password: "ModeratorPassword123!",
+      firstName: "Mo",
+      lastName: "Derator",
+      orgName: "AI Checkpoint Org",
+      role: MemberRole.MODERATOR,
+    });
+    member = await testHelper.createTestUser({
+      email: "member@ai-checkpoints.test",
+      password: "MemberPassword123!",
+      firstName: "Mem",
+      lastName: "Ber",
+      organization: moderator.organization,
+      role: MemberRole.USER,
+    });
+    const orgId = moderator.organization.id;
+    const projectId = (
+      await testHelper.makeAuthenticatedRequest(
+        "POST",
+        `/org/${orgId}/projects`,
+        moderator.accessToken,
+        { name: "scanned", description: "" },
+      )
+    ).json().id as string;
+    base = `/org/${orgId}/projects/${projectId}/ai_scans`;
+    const analysis = await testHelper
+      .getDataSource()
+      .getRepository(Analysis)
+      .save({
+        created_on: new Date(),
+        config: {},
+        stage: 0,
+        status: "completed",
+        steps: [],
+        branch: "main",
+        commit_hash: "abc123",
+        project: { id: projectId },
+        organization: { id: orgId },
+      } as unknown as Analysis);
+    const scan = await scans().save(
+      scans().create({
+        organization: { id: orgId },
+        project: { id: projectId },
+        analysis: { id: analysis.id },
+        created_by: { id: moderator.user.id },
+        mode: "companion" as AiScan["mode"],
+        status: AiScanStatus.WAITING_FOR_USER,
+        step_seq: 7,
+        next_step: null,
+        stage: "checkpoint:triage",
+        step_attempt: 1,
+        created_on: new Date(),
+      }),
+    );
+    scanId = scan.id;
+    const cp = await checkpoints().save(
+      checkpoints().create({
+        scan: { id: scanId },
+        seq: 2,
+        kind: "triage",
+        status: AiScanCheckpointStatus.WAITING,
+        view: TRIAGE_VIEW,
+        created_on: new Date(),
+      }),
+    );
+    checkpointId = cp.id;
+  });
+
+  it("lists a scan's checkpoints with their views for members", async () => {
+    const res = await testHelper.makeAuthenticatedRequest(
+      "GET",
+      `${base}/${scanId}/checkpoints`,
+      member.accessToken,
+    );
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data).toEqual([
+      expect.objectContaining({
+        id: checkpointId,
+        seq: 2,
+        kind: "triage",
+        status: "waiting",
+        view: TRIAGE_VIEW,
+      }),
+    ]);
+  });
+
+  it("stores the decision with its marks and queues the apply step", async () => {
+    const decision = {
+      kind: "triage",
+      accept: ["H1"],
+      reject: ["H2"],
+      add: [
+        {
+          sliceId: "S1",
+          attackFocus: "xss",
+          reason: "The admin page echoes the name",
+        },
+      ],
+      guidance: [
+        { target: { kind: "hypothesis", id: "H1" }, text: "Check jobs too" },
+      ],
+      marks: { H1: "suggested", H2: "typed" },
+    };
+    const res = await answer({ decision, decision_ms: 4200, why_count: 2 });
+    expect(res.statusCode).toBe(201);
+
+    const cp = await checkpoints().findOneOrFail({
+      where: { id: checkpointId },
+      relations: { answered_by: true },
+    });
+    expect(cp).toMatchObject({
+      status: "answered",
+      decision,
+      decision_ms: 4200,
+      why_count: 2,
+    });
+    expect(cp.answered_by?.id).toBe(moderator.user.id);
+    expect(cp.answered_on).not.toBeNull();
+
+    const scan = await scans().findOneByOrFail({ id: scanId });
+    expect(scan).toMatchObject({
+      status: "running",
+      step_seq: 8,
+      next_step: { kind: "apply", checkpointId },
+      stage: "apply",
+      step_attempt: 0,
+    });
+    expect(scan.heartbeat_at).not.toBeNull();
+    expect(published().published).toEqual([{ scanId, seq: 8 }]);
+  });
+
+  it("refuses a decision that names what the checkpoint did not show", async () => {
+    const res = await answer({
+      decision: {
+        kind: "triage",
+        accept: ["H1", "H7"],
+        reject: ["H1"],
+        add: [{ sliceId: "S9", attackFocus: "telepathy", reason: "" }],
+        marks: { H1: "guessed" },
+      },
+      decision_ms: 10,
+      why_count: 0,
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toMatchObject({
+      error_code: "InvalidCheckpointDecision",
+      decision_errors: [
+        "unknown hypothesis H7",
+        "hypothesis H1 is both accepted and rejected",
+        "unknown slice S9",
+        "attack focus telepathy is not in the catalog",
+        "an added hypothesis needs a reason",
+        "mark of H1 must be suggested or typed",
+      ],
+    });
+    expect(
+      (await checkpoints().findOneByOrFail({ id: checkpointId })).status,
+    ).toBe("waiting");
+    expect(published().published).toHaveLength(0);
+  });
+
+  it("refuses a decision of another checkpoint kind", async () => {
+    const res = await answer({
+      decision: { kind: "iteration", action: "stop" },
+      decision_ms: 10,
+      why_count: 0,
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().decision_errors).toEqual([
+      "a triage checkpoint got a iteration decision",
+    ]);
+  });
+
+  it("says who answered first when two people answer", async () => {
+    const decision = { kind: "triage", accept: ["H1"] };
+    expect(
+      (await answer({ decision, decision_ms: 1, why_count: 0 })).statusCode,
+    ).toBe(201);
+    const second = await answer({ decision, decision_ms: 1, why_count: 0 });
+    expect(second.statusCode).toBe(409);
+    expect(second.json()).toMatchObject({
+      error_code: "CheckpointAlreadyAnswered",
+      answered_by: { id: moderator.user.id, name: "Mo Derator" },
+    });
+    expect(second.json().answered_on).toEqual(expect.any(String));
+    expect(published().published).toHaveLength(1);
+  });
+
+  it("refuses an answer once the scan stopped, leaving the checkpoint waiting", async () => {
+    await scans().update(scanId, { status: AiScanStatus.STOPPED });
+    const res = await answer({
+      decision: { kind: "triage", accept: ["H1"] },
+      decision_ms: 1,
+      why_count: 0,
+    });
+    expect(res.statusCode).toBe(409);
+    expect(res.json().error_code).toBe("AiScanNotActive");
+    expect(
+      (await checkpoints().findOneByOrFail({ id: checkpointId })).status,
+    ).toBe("waiting");
+    expect(published().published).toHaveLength(0);
+  });
+
+  it("refuses a USER", async () => {
+    const res = await answer(
+      { decision: { kind: "triage" }, decision_ms: 1, why_count: 0 },
+      member.accessToken,
+    );
+    expect(res.statusCode).toBe(403);
+  });
+
+  it("refuses a body without a decision", async () => {
+    const res = await answer({ decision_ms: -1, why_count: 0 });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error_code).toBe("ValidationFailed");
+  });
+});

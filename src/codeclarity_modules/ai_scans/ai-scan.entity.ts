@@ -60,7 +60,7 @@ export class AiScan {
   step_seq!: number;
 
   @Column({ type: "jsonb", nullable: true })
-  next_step!: { kind: string } | null;
+  next_step!: Record<string, string> | null;
 
   @Column({ type: "boolean", default: false })
   stop_requested!: boolean;
@@ -139,4 +139,8 @@ export class AiScan {
   // Duration of each model-driven step, for the progress estimate.
   @Column({ type: "jsonb", default: () => "'[]'" })
   probe_ms!: number[];
+
+  // The service's companion pipeline state; never sent to clients.
+  @Column({ type: "jsonb", nullable: true })
+  pipeline!: Record<string, unknown> | null;
 }
