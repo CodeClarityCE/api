@@ -29,10 +29,17 @@ import {
   AiScanEndpointPreflight,
   AiScanEndpointTestResult,
   AiScanEndpointUpdateBody,
+  AiScanEndpointVerifyBody,
   AiScanEndpointView,
+  AnthropicPrices,
 } from "./ai-scan-endpoint.types";
 import { AiScanEndpointsService } from "./ai-scan-endpoints.service";
-import { AiScanEndpointAddressNotAllowed } from "./ai-scans.errors";
+import {
+  AiScanEndpointAddressNotAllowed,
+  AiScanEndpointIncomplete,
+  AiScanPriceTableRequired,
+  AiScanSecretsUnavailable,
+} from "./ai-scans.errors";
 
 @ApiAuthentication()
 @ApiTags("AI scans")
@@ -55,12 +62,35 @@ export class AiScanEndpointsController {
     return { data: await this.service.list(orgId, user) };
   }
 
-  @ApiOperation({ description: "Add an AI scan endpoint (ADMIN)." })
+  @ApiOperation({
+    description:
+      "The release-shipped Anthropic prices that prefill the form (ADMIN); check them against your contract.",
+  })
+  @APIDocTypedResponseDecorator(AnthropicPrices)
+  @ApiErrorDecorator({ statusCode: 401, errors: [NotAuthenticated] })
+  @ApiErrorDecorator({ statusCode: 403, errors: [NotAuthorized] })
+  @Get("anthropic_prices")
+  async prices(
+    @AuthUser() user: AuthenticatedUser,
+    @Param("org_id") orgId: string,
+  ): Promise<TypedResponse<AnthropicPrices>> {
+    return { data: await this.service.prices(orgId, user) };
+  }
+
+  @ApiOperation({
+    description:
+      "Add an AI scan endpoint (ADMIN). An Anthropic key is stored encrypted and never returned.",
+  })
   @APIDocCreatedResponseDecorator()
   @ApiErrorDecorator({
     statusCode: 400,
-    errors: [AiScanEndpointAddressNotAllowed],
+    errors: [
+      AiScanEndpointAddressNotAllowed,
+      AiScanEndpointIncomplete,
+      AiScanPriceTableRequired,
+    ],
   })
+  @ApiErrorDecorator({ statusCode: 503, errors: [AiScanSecretsUnavailable] })
   @ApiErrorDecorator({ statusCode: 401, errors: [NotAuthenticated] })
   @ApiErrorDecorator({ statusCode: 403, errors: [NotAuthorized] })
   @Post("")
@@ -74,9 +104,10 @@ export class AiScanEndpointsController {
 
   @ApiOperation({
     description:
-      "Check unsaved endpoint values: version, model tag and served context (ADMIN).",
+      "Check unsaved endpoint values (ADMIN): Ollama version, model tag and served context; Anthropic model lookup with the key.",
   })
   @APIDocTypedResponseDecorator(AiScanEndpointPreflight)
+  @ApiErrorDecorator({ statusCode: 503, errors: [AiScanSecretsUnavailable] })
   @ApiErrorDecorator({ statusCode: 401, errors: [NotAuthenticated] })
   @ApiErrorDecorator({ statusCode: 403, errors: [NotAuthorized] })
   @Post("verify")
@@ -84,19 +115,24 @@ export class AiScanEndpointsController {
   async verify(
     @AuthUser() user: AuthenticatedUser,
     @Param("org_id") orgId: string,
-    @Body() body: AiScanEndpointCreateBody,
+    @Body() body: AiScanEndpointVerifyBody,
   ): Promise<TypedResponse<AiScanEndpointPreflight>> {
     return { data: await this.service.verify(orgId, body, user) };
   }
 
   @ApiOperation({
     description:
-      "Change an endpoint (ADMIN); running scans keep the settings they started with.",
+      "Change an endpoint (ADMIN); running scans keep the settings they started with, except a replaced key, used at their next request.",
   })
   @ApiErrorDecorator({
     statusCode: 400,
-    errors: [AiScanEndpointAddressNotAllowed],
+    errors: [
+      AiScanEndpointAddressNotAllowed,
+      AiScanEndpointIncomplete,
+      AiScanPriceTableRequired,
+    ],
   })
+  @ApiErrorDecorator({ statusCode: 503, errors: [AiScanSecretsUnavailable] })
   @ApiErrorDecorator({ statusCode: 401, errors: [NotAuthenticated] })
   @ApiErrorDecorator({ statusCode: 403, errors: [NotAuthorized] })
   @ApiErrorDecorator({ statusCode: 404, errors: [EntityNotFound] })

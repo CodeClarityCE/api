@@ -127,3 +127,56 @@ export async function preflightOllama(
   }
   return result;
 }
+
+/** The values an Anthropic preflight needs; the key is used and never kept. */
+export interface AnthropicPreflightTarget {
+  base_url: string;
+  model: string;
+  api_key: string;
+}
+
+/**
+ * The Anthropic preflight: a model lookup with the key (GET /v1/models/:id). One REST call, so the
+ * API takes no SDK dependency for it; the service's scans use the official Go SDK. Never throws.
+ */
+export async function preflightAnthropic(
+  target: AnthropicPreflightTarget,
+): Promise<AiScanEndpointPreflight> {
+  const result: AiScanEndpointPreflight = {
+    ok: false,
+    error: null,
+    version: null,
+    context_length: null,
+  };
+  const url = `${target.base_url.replace(/\/+$/, "")}/v1/models/${encodeURIComponent(target.model)}`;
+  let res: Response;
+  try {
+    res = await pinnedFetch(url, {
+      method: "GET",
+      headers: {
+        "x-api-key": target.api_key,
+        "anthropic-version": "2023-06-01",
+      },
+      allowedPrivateHosts: aiScanAllowedPrivateHosts(),
+      timeoutMs: CALL_TIMEOUT_MS,
+      maxBodyBytes: 1024 * 1024,
+    });
+  } catch (err) {
+    if (err instanceof HostLookupFailed)
+      result.error = "The base URL's host does not resolve.";
+    else if (err instanceof ImportTargetNotAllowed)
+      result.error = PRIVATE_HOST_ERROR;
+    else result.error = "Anthropic is unreachable.";
+    return result;
+  }
+  if (res.status === 401 || res.status === 403) {
+    result.error = "Anthropic refused the API key.";
+  } else if (res.status === 404) {
+    result.error = `Anthropic has no model ${target.model}.`;
+  } else if (!res.ok) {
+    result.error = `Anthropic answered HTTP ${res.status}.`;
+  } else {
+    result.ok = true;
+  }
+  return result;
+}

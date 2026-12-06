@@ -12,6 +12,7 @@ import type { Organization } from "../../base_modules/organizations/organization
 import {
   AiScanEndpointKind,
   AiScanEndpointStatus,
+  type PriceTable,
 } from "./ai-scan-endpoint.types";
 
 /** A model endpoint an organization's scans run on; removed rows stay for the scans that used them. */
@@ -42,6 +43,27 @@ export class AiScanEndpoint {
 
   @Column({ type: "integer", default: 1 })
   max_concurrent_scans!: number;
+
+  // Anthropic only: USD per million tokens, and the most one scan may cost.
+  @Column({ type: "jsonb", nullable: true })
+  price_table!: PriceTable | null;
+
+  @Column({ type: "double precision", nullable: true })
+  max_cost_per_scan_usd!: number | null;
+
+  // Anthropic only: the API key sealed by SecretsCipher for "ai_scan_endpoint.key:<id>".
+  @Column({ type: "text", nullable: true })
+  key_ciphertext!: string | null;
+
+  @Column({ type: "varchar", length: 32, nullable: true })
+  key_nonce!: string | null;
+
+  @Column({ type: "varchar", length: 32, nullable: true })
+  key_id!: string | null;
+
+  // The only part of the key the API ever shows.
+  @Column({ type: "varchar", length: 4, nullable: true })
+  key_last4!: string | null;
 
   @Column({
     type: "varchar",

@@ -71,6 +71,7 @@ export enum ActionType {
   AiScanEndpointCreated = "AiScanEndpointCreated",
   AiScanEndpointUpdated = "AiScanEndpointUpdated",
   AiScanEndpointDeleted = "AiScanEndpointDeleted",
+  AiScanEndpointKeyChanged = "AiScanEndpointKeyChanged",
   AiScanRecordDownloaded = "AiScanRecordDownloaded",
 }
 
@@ -165,6 +166,7 @@ const actionTypeSeverityMapping = new Map<ActionType, ActionSeverity>([
   [ActionType.AiScanEndpointCreated, ActionSeverity.Medium],
   [ActionType.AiScanEndpointUpdated, ActionSeverity.Medium],
   [ActionType.AiScanEndpointDeleted, ActionSeverity.Medium],
+  [ActionType.AiScanEndpointKeyChanged, ActionSeverity.High],
   [ActionType.AiScanRecordDownloaded, ActionSeverity.High],
 ]);
 
@@ -221,6 +223,7 @@ const actionTypeClassMapping = new Map<ActionType, ActionClassType>([
   [ActionType.AiScanEndpointCreated, ActionClassType.AiScan],
   [ActionType.AiScanEndpointUpdated, ActionClassType.AiScan],
   [ActionType.AiScanEndpointDeleted, ActionClassType.AiScan],
+  [ActionType.AiScanEndpointKeyChanged, ActionClassType.AiScan],
   [ActionType.AiScanRecordDownloaded, ActionClassType.AiScan],
 ]);
 
