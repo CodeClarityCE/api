@@ -421,9 +421,10 @@ export class AiScanEndpointView {
   @ApiProperty({ required: false, nullable: true, type: Date })
   checked_at?: Date | null;
 
-  @ApiProperty({ required: false, description: "ADMIN and up." })
+  @ApiProperty({ required: false, description: "MODERATOR and up." })
   base_url?: string;
 
+  // ADMIN and up from here, except the consent fields.
   @ApiProperty({ required: false, nullable: true, type: Number })
   context_length?: number | null;
 

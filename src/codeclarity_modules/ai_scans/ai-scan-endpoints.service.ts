@@ -189,6 +189,8 @@ export class AiScanEndpointsService {
         status: e.status,
         status_error: e.status_error,
         checked_at: e.checked_at,
+        // The start dialog says where code goes.
+        base_url: e.base_url,
       });
       if (e.kind === AiScanEndpointKind.ANTHROPIC) {
         Object.assign(view, {
@@ -199,7 +201,6 @@ export class AiScanEndpointsService {
     }
     if (!isMemberRoleLessThan(role, MemberRole.ADMIN)) {
       Object.assign(view, {
-        base_url: e.base_url,
         context_length: e.context_length,
         max_concurrent_scans: e.max_concurrent_scans,
         created_on: e.created_on,
