@@ -1,3 +1,5 @@
+import type { QueryDeepPartialEntity } from "typeorm/query-builder/QueryPartialEntity";
+
 import {
   Analysis,
   AnalysisStatus,
@@ -222,7 +224,9 @@ describe("AI scans (integration)", () => {
     const scans = () => testHelper.getDataSource().getRepository(AiScan);
 
     // A scan in the given state, as the service would have left it.
-    const scanIn = async (fields: Partial<AiScan>): Promise<string> => {
+    const scanIn = async (
+      fields: QueryDeepPartialEntity<AiScan>,
+    ): Promise<string> => {
       await analysis(AnalysisStatus.COMPLETED, new Date());
       const res = await testHelper.makeAuthenticatedRequest(
         "POST",
