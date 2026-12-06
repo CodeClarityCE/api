@@ -7,6 +7,9 @@ const errorMessages = {
   AiScanNotActive: "This AI scan has already ended.",
   NotJavaScriptProject:
     "AI scans cover JavaScript and TypeScript projects only in the preview.",
+  InvalidCheckpointDecision:
+    "The decision does not fit this checkpoint: see decision_errors.",
+  CheckpointAlreadyAnswered: "Someone already answered this checkpoint.",
 } satisfies Record<string, string>;
 
 export class AiScansNotEnabled extends PublicAPIError {
@@ -60,6 +63,41 @@ export class AiScanNotActive extends PublicAPIError {
       AiScanNotActive.errorCode,
       AiScanNotActive.errorMessage,
       AiScanNotActive.statusCode,
+      cause,
+    );
+  }
+}
+
+export class InvalidCheckpointDecision extends PublicAPIError {
+  static readonly errorCode = "InvalidCheckpointDecision";
+  static errorMessage = errorMessages[InvalidCheckpointDecision.errorCode];
+  static statusCode = 400;
+  constructor(
+    readonly decisionErrors: string[],
+    cause?: unknown,
+  ) {
+    super(
+      InvalidCheckpointDecision.errorCode,
+      InvalidCheckpointDecision.errorMessage,
+      InvalidCheckpointDecision.statusCode,
+      cause,
+    );
+  }
+}
+
+export class CheckpointAlreadyAnswered extends PublicAPIError {
+  static readonly errorCode = "CheckpointAlreadyAnswered";
+  static errorMessage = errorMessages[CheckpointAlreadyAnswered.errorCode];
+  static statusCode = 409;
+  constructor(
+    readonly answeredBy: { id: string; name: string } | null,
+    readonly answeredOn: Date | null,
+    cause?: unknown,
+  ) {
+    super(
+      CheckpointAlreadyAnswered.errorCode,
+      CheckpointAlreadyAnswered.errorMessage,
+      CheckpointAlreadyAnswered.statusCode,
       cause,
     );
   }

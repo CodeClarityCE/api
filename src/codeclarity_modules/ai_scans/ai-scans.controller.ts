@@ -16,13 +16,16 @@ import {
 } from "src/types/error.types";
 
 import { AiScan } from "./ai-scan.entity";
+import { AiScanCheckpoint } from "./ai-scan-checkpoint.entity";
 import {
   AiScanNotActive,
   AiScansNotEnabled,
+  CheckpointAlreadyAnswered,
+  InvalidCheckpointDecision,
   NoFinishedAnalysis,
 } from "./ai-scans.errors";
 import { AiScansService } from "./ai-scans.service";
-import { AiScanCreateBody } from "./ai-scans.types";
+import { AiScanCheckpointAnswerBody, AiScanCreateBody } from "./ai-scans.types";
 
 @ApiAuthentication()
 @Controller("/org/:org_id/projects/:project_id/ai_scans")
@@ -104,5 +107,60 @@ export class AiScansController {
     @Param("ai_scan_id") scanId: string,
   ): Promise<void> {
     await this.service.stop(orgId, projectId, scanId, user);
+  }
+
+  @ApiTags("AI scans")
+  @APIDocTypedManyResponseDecorator(AiScanCheckpoint)
+  @ApiErrorDecorator({ statusCode: 401, errors: [NotAuthenticated] })
+  @ApiErrorDecorator({
+    statusCode: 403,
+    errors: [NotAuthorized, AiScansNotEnabled],
+  })
+  @ApiErrorDecorator({ statusCode: 404, errors: [EntityNotFound] })
+  @Get(":ai_scan_id/checkpoints")
+  async listCheckpoints(
+    @AuthUser() user: AuthenticatedUser,
+    @Param("org_id") orgId: string,
+    @Param("project_id") projectId: string,
+    @Param("ai_scan_id") scanId: string,
+  ): Promise<TypedResponse<AiScanCheckpoint[]>> {
+    return {
+      data: await this.service.listCheckpoints(orgId, projectId, scanId, user),
+    };
+  }
+
+  @ApiTags("AI scans")
+  @ApiOperation({
+    description:
+      "Answer a waiting checkpoint of a companion scan; the scan then applies the decision and goes on.",
+  })
+  @ApiErrorDecorator({ statusCode: 400, errors: [InvalidCheckpointDecision] })
+  @ApiErrorDecorator({ statusCode: 401, errors: [NotAuthenticated] })
+  @ApiErrorDecorator({
+    statusCode: 403,
+    errors: [NotAuthorized, AiScansNotEnabled],
+  })
+  @ApiErrorDecorator({ statusCode: 404, errors: [EntityNotFound] })
+  @ApiErrorDecorator({
+    statusCode: 409,
+    errors: [CheckpointAlreadyAnswered, AiScanNotActive],
+  })
+  @Post(":ai_scan_id/checkpoints/:checkpoint_id/answer")
+  async answerCheckpoint(
+    @AuthUser() user: AuthenticatedUser,
+    @Body() body: AiScanCheckpointAnswerBody,
+    @Param("org_id") orgId: string,
+    @Param("project_id") projectId: string,
+    @Param("ai_scan_id") scanId: string,
+    @Param("checkpoint_id") checkpointId: string,
+  ): Promise<void> {
+    await this.service.answerCheckpoint(
+      orgId,
+      projectId,
+      scanId,
+      checkpointId,
+      body,
+      user,
+    );
   }
 }
