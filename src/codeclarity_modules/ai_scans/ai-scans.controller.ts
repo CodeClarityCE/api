@@ -1,0 +1,82 @@
+import { Body, Controller, Get, Param, Post } from "@nestjs/common";
+import { ApiOperation, ApiTags } from "@nestjs/swagger";
+
+import { AuthenticatedUser } from "src/base_modules/auth/auth.types";
+import { ApiAuthentication } from "src/decorators/ApiAuthDecorator";
+import { ApiErrorDecorator } from "src/decorators/ApiException";
+import { APIDocCreatedResponseDecorator } from "src/decorators/CrudResponse";
+import { APIDocTypedManyResponseDecorator } from "src/decorators/TypedManyResponse";
+import { APIDocTypedResponseDecorator } from "src/decorators/TypedResponse";
+import { AuthUser } from "src/decorators/UserDecorator";
+import { CreatedResponse, TypedResponse } from "src/types/apiResponses.types";
+import {
+  EntityNotFound,
+  NotAuthenticated,
+  NotAuthorized,
+} from "src/types/error.types";
+
+import { AiScan } from "./ai-scan.entity";
+import { AiScansNotEnabled, NoFinishedAnalysis } from "./ai-scans.errors";
+import { AiScansService } from "./ai-scans.service";
+import { AiScanCreateBody } from "./ai-scans.types";
+
+@ApiAuthentication()
+@Controller("/org/:org_id/projects/:project_id/ai_scans")
+export class AiScansController {
+  constructor(private readonly service: AiScansService) {}
+
+  @ApiTags("AI scans")
+  @ApiOperation({ description: "Queue an AI scan of the project (preview)." })
+  @APIDocCreatedResponseDecorator()
+  @ApiErrorDecorator({ statusCode: 401, errors: [NotAuthenticated] })
+  @ApiErrorDecorator({
+    statusCode: 403,
+    errors: [NotAuthorized, AiScansNotEnabled],
+  })
+  @ApiErrorDecorator({ statusCode: 404, errors: [EntityNotFound] })
+  @ApiErrorDecorator({ statusCode: 409, errors: [NoFinishedAnalysis] })
+  @Post("")
+  async create(
+    @AuthUser() user: AuthenticatedUser,
+    @Body() body: AiScanCreateBody,
+    @Param("org_id") orgId: string,
+    @Param("project_id") projectId: string,
+  ): Promise<CreatedResponse> {
+    return { id: await this.service.create(orgId, projectId, body, user) };
+  }
+
+  @ApiTags("AI scans")
+  @APIDocTypedManyResponseDecorator(AiScan)
+  @ApiErrorDecorator({ statusCode: 401, errors: [NotAuthenticated] })
+  @ApiErrorDecorator({
+    statusCode: 403,
+    errors: [NotAuthorized, AiScansNotEnabled],
+  })
+  @ApiErrorDecorator({ statusCode: 404, errors: [EntityNotFound] })
+  @Get("")
+  async list(
+    @AuthUser() user: AuthenticatedUser,
+    @Param("org_id") orgId: string,
+    @Param("project_id") projectId: string,
+  ): Promise<TypedResponse<AiScan[]>> {
+    return { data: await this.service.list(orgId, projectId, user) };
+  }
+
+  @ApiTags("AI scans")
+  @APIDocTypedResponseDecorator(AiScan)
+  @ApiErrorDecorator({ statusCode: 401, errors: [NotAuthenticated] })
+  @ApiErrorDecorator({
+    statusCode: 403,
+    errors: [NotAuthorized, AiScansNotEnabled],
+  })
+  @ApiErrorDecorator({ statusCode: 404, errors: [EntityNotFound] })
+  @Get(":ai_scan_id")
+  async get(
+    @AuthUser() user: AuthenticatedUser,
+    @Param("org_id") orgId: string,
+    @Param("project_id") projectId: string,
+    @Param("ai_scan_id") scanId: string,
+  ): Promise<TypedResponse<AiScan>> {
+    return { data: await this.service.get(orgId, projectId, scanId, user) };
+  }
+}

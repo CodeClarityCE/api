@@ -1,0 +1,108 @@
+import { ApiProperty } from "@nestjs/swagger";
+import { Expose } from "class-transformer";
+import {
+  Column,
+  Entity,
+  Index,
+  ManyToOne,
+  PrimaryGeneratedColumn,
+  Relation,
+} from "typeorm";
+
+import type { Analysis } from "../../base_modules/analyses/analysis.entity";
+import type { Organization } from "../../base_modules/organizations/organization.entity";
+import type { Project } from "../../base_modules/projects/project.entity";
+import type { User } from "../../base_modules/users/users.entity";
+
+import { AiScanMode, AiScanStatus } from "./ai-scans.types";
+
+/** One AI scan of a project; the AI scan service runs it step by step. */
+@Entity()
+@Index(["project"])
+@Index(["status", "created_on"])
+export class AiScan {
+  @ApiProperty()
+  @Expose()
+  @PrimaryGeneratedColumn("uuid")
+  id!: string;
+
+  @ManyToOne("Organization", { nullable: false, onDelete: "CASCADE" })
+  organization!: Relation<Organization>;
+
+  @ManyToOne("Project", { nullable: false, onDelete: "CASCADE" })
+  project!: Relation<Project>;
+
+  // The finished analysis whose checkout the scan copied.
+  @ManyToOne("Analysis", { nullable: true, onDelete: "SET NULL" })
+  analysis?: Relation<Analysis> | null;
+
+  @ManyToOne("User", { nullable: true, onDelete: "SET NULL" })
+  created_by?: Relation<User> | null;
+
+  @ApiProperty({ enum: AiScanMode })
+  @Expose()
+  @Column({ type: "varchar", length: 20 })
+  mode!: AiScanMode;
+
+  @ApiProperty({ enum: AiScanStatus })
+  @Expose()
+  @Column({ type: "varchar", length: 30 })
+  status!: AiScanStatus;
+
+  // The kind of the step in flight.
+  @ApiProperty({ required: false, nullable: true })
+  @Expose()
+  @Column({ type: "varchar", length: 30, nullable: true })
+  stage!: string | null;
+
+  // Sequence number of the step in flight; a step message for another number is dropped.
+  @Column({ type: "integer", default: 0 })
+  step_seq!: number;
+
+  @Column({ type: "jsonb", nullable: true })
+  next_step!: { kind: string } | null;
+
+  @Column({ type: "boolean", default: false })
+  stop_requested!: boolean;
+
+  // The endpoint settings the scan runs with.
+  @Column({ type: "jsonb", nullable: true })
+  endpoint!: Record<string, unknown> | null;
+
+  @ApiProperty({ required: false, nullable: true })
+  @Expose()
+  @Column({ type: "varchar", length: 64, nullable: true })
+  source_commit!: string | null;
+
+  @Column({ type: "character", length: 64, nullable: true })
+  source_sha256!: string | null;
+
+  // Progress-line fields; empty until the pipeline reports them.
+  @ApiProperty({ required: false, nullable: true })
+  @Expose()
+  @Column({ type: "jsonb", nullable: true })
+  progress!: Record<string, unknown> | null;
+
+  @ApiProperty({ required: false, nullable: true })
+  @Expose()
+  @Column({ type: "varchar", length: 500, nullable: true })
+  failure_reason!: string | null;
+
+  @ApiProperty()
+  @Expose()
+  @Column("timestamptz")
+  created_on!: Date;
+
+  @ApiProperty({ required: false, nullable: true })
+  @Expose()
+  @Column({ type: "timestamptz", nullable: true })
+  started_on!: Date | null;
+
+  @ApiProperty({ required: false, nullable: true })
+  @Expose()
+  @Column({ type: "timestamptz", nullable: true })
+  ended_on!: Date | null;
+
+  @Column({ type: "timestamptz", nullable: true })
+  heartbeat_at!: Date | null;
+}
