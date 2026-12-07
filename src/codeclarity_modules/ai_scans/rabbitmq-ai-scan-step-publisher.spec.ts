@@ -37,10 +37,14 @@ describe("RabbitMqAiScanStepPublisher", () => {
     await publisher.publish({ scanId: "scan-1", seq: 6 });
     await publisher.onApplicationShutdown();
 
-    // service-ai-scan declares ai_scan_steps durable with a 2 h consumer timeout.
+    // Same as service-ai-scan and rabbitmq-definitions.json: a durable quorum queue with a 2 h
+    // consumer timeout, which RabbitMQ 4.3 refuses on a classic queue.
     expect(channel.assertQueue).toHaveBeenCalledWith("ai_scan_steps", {
       durable: true,
-      arguments: { "x-consumer-timeout": 2 * 60 * 60 * 1000 },
+      arguments: {
+        "x-queue-type": "quorum",
+        "x-consumer-timeout": 2 * 60 * 60 * 1000,
+      },
     });
     const [queue, body, options] = channel.sendToQueue.mock.calls[0]!;
     expect(queue).toBe("ai_scan_steps");
