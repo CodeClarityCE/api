@@ -46,6 +46,8 @@ export interface CheckpointDecision {
   add?: unknown[];
   accept?: string[];
   reject?: string[];
+  // triage: investigate only the accepted and added hypotheses.
+  exact?: boolean;
   action?: string;
   redirect?: NewHypothesis | null;
   accepted?: string[];
@@ -113,6 +115,12 @@ function checkTriage(c: Check, d: CheckpointDecision): void {
   unknown(c, "hypothesis", d.accept);
   unknown(c, "hypothesis", d.reject);
   both(c, d.accept, d.reject, "hypothesis");
+  if (d.exact !== undefined && typeof d.exact !== "boolean") {
+    c.errs.push("exact must be true or false");
+  }
+  if (d.exact && strings(d.accept).length === 0 && (d.add ?? []).length === 0) {
+    c.errs.push("an exact answer needs a hypothesis to investigate");
+  }
   for (const a of (d.add ?? []) as NewHypothesis[]) {
     if (!c.active.has(a.sliceId ?? "")) {
       c.errs.push(`unknown slice ${a.sliceId ?? ""}`);

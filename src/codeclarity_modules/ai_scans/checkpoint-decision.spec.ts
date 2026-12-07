@@ -41,6 +41,35 @@ describe("checkDecision", () => {
     ]);
   });
 
+  it("needs something to investigate in an exact triage answer", () => {
+    const view = { kind: "triage", items: [{ id: "H1", type: "hypothesis" }] };
+    const marks = { H1: "suggested" };
+    expect(
+      checkDecision(view, {
+        kind: "triage",
+        accept: ["H1"],
+        exact: true,
+        marks,
+      }),
+    ).toEqual([]);
+    expect(
+      checkDecision(view, {
+        kind: "triage",
+        reject: ["H1"],
+        exact: true,
+        marks,
+      }),
+    ).toEqual(["an exact answer needs a hypothesis to investigate"]);
+    expect(
+      checkDecision(view, {
+        kind: "triage",
+        accept: ["H1"],
+        exact: "yes" as unknown as boolean,
+        marks,
+      }),
+    ).toEqual(["exact must be true or false"]);
+  });
+
   it("checks an iteration redirect", () => {
     const view = { ...recon, kind: "iteration", hypothesis: "H1" };
     expect(
