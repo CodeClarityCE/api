@@ -3,7 +3,7 @@ import { join } from "path";
 import { Client } from "pg";
 import { DataSource, type MigrationInterface } from "typeorm";
 
-import { AddOrganizationAiScansEnabled1841616000000 as Migration } from "../../src/migrations/codeclarity/1841616000000-AddOrganizationAiScansEnabled";
+import { AddOrganizationAiScansEnabled1797033600200 as Migration } from "../../src/migrations/codeclarity/1797033600200-AddOrganizationAiScansEnabled";
 
 const connection = {
   host: process.env["TEST_PG_HOST"] ?? "localhost",

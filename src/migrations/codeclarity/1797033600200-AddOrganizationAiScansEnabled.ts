@@ -1,8 +1,8 @@
 import { MigrationInterface, QueryRunner } from "typeorm";
 
-// The per-organization AI scans switch (#516), off by default.
-export class AddOrganizationAiScansEnabled1841616000000 implements MigrationInterface {
-  name = "AddOrganizationAiScansEnabled1841616000000";
+// The per-organization AI scans switch, off by default.
+export class AddOrganizationAiScansEnabled1797033600200 implements MigrationInterface {
+  name = "AddOrganizationAiScansEnabled1797033600200";
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(

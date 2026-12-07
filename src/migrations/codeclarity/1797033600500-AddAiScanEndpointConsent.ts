@@ -1,8 +1,8 @@
 import { MigrationInterface, QueryRunner } from "typeorm";
 
-// Consent for hosted endpoints (#519): consent history and the project opt-out.
-export class AddAiScanEndpointConsent1841875200000 implements MigrationInterface {
-  name = "AddAiScanEndpointConsent1841875200000";
+// Consent for hosted endpoints: consent history and the project opt-out.
+export class AddAiScanEndpointConsent1797033600500 implements MigrationInterface {
+  name = "AddAiScanEndpointConsent1797033600500";
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(

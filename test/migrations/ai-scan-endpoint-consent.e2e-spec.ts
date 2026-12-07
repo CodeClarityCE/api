@@ -3,7 +3,7 @@ import { join } from "path";
 import { Client } from "pg";
 import { DataSource, type MigrationInterface } from "typeorm";
 
-import { AddAiScanEndpointConsent1841875200000 as Migration } from "../../src/migrations/codeclarity/1841875200000-AddAiScanEndpointConsent";
+import { AddAiScanEndpointConsent1797033600500 as Migration } from "../../src/migrations/codeclarity/1797033600500-AddAiScanEndpointConsent";
 
 const connection = {
   host: process.env["TEST_PG_HOST"] ?? "localhost",
