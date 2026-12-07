@@ -1,3 +1,5 @@
+import { ApiProperty } from "@nestjs/swagger";
+import { Expose } from "class-transformer";
 import {
   Column,
   Entity,
@@ -52,4 +54,53 @@ export class AiScanHypothesis {
 
   @Column("timestamptz")
   created_on!: Date;
+}
+
+/** The slice a hypothesis is about. */
+export class AiScanHypothesisSlice {
+  @ApiProperty()
+  @Expose()
+  key!: string;
+
+  @ApiProperty()
+  @Expose()
+  title!: string;
+}
+
+/** A hypothesis as the Live tab lists it. */
+export class AiScanHypothesisView {
+  @ApiProperty()
+  @Expose()
+  key!: string;
+
+  @ApiProperty({ type: String, nullable: true })
+  @Expose()
+  summary!: string | null;
+
+  @ApiProperty()
+  @Expose()
+  focus!: string;
+
+  @ApiProperty({ type: String, nullable: true })
+  @Expose()
+  severity!: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: "high, medium or low; null when a person added it.",
+  })
+  @Expose()
+  confidence!: string | null;
+
+  @ApiProperty({
+    description:
+      "proposed, picked, not-picked, rejected, iterating or stopped (its passes ended).",
+  })
+  @Expose()
+  status!: string;
+
+  @ApiProperty({ type: AiScanHypothesisSlice })
+  @Expose()
+  slice!: AiScanHypothesisSlice;
 }

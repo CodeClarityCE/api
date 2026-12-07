@@ -18,6 +18,7 @@ import {
 
 import { AiScanView } from "./ai-scan.entity";
 import { AiScanCheckpointView } from "./ai-scan-checkpoint.entity";
+import { AiScanHypothesisView } from "./ai-scan-hypothesis.entity";
 import {
   AiScanEndpointUnavailable,
   AiScanNotActive,
@@ -198,6 +199,30 @@ export class AiScansController {
   ): Promise<TypedResponse<AiScanCheckpointView[]>> {
     return {
       data: await this.service.listCheckpoints(orgId, projectId, scanId, user),
+    };
+  }
+
+  @ApiTags("AI scans")
+  @ApiOperation({
+    description:
+      "The scan's hypotheses so far; triage adds them slice by slice.",
+  })
+  @APIDocTypedManyResponseDecorator(AiScanHypothesisView)
+  @ApiErrorDecorator({ statusCode: 401, errors: [NotAuthenticated] })
+  @ApiErrorDecorator({
+    statusCode: 403,
+    errors: [NotAuthorized, AiScansNotEnabled],
+  })
+  @ApiErrorDecorator({ statusCode: 404, errors: [EntityNotFound] })
+  @Get(":ai_scan_id/hypotheses")
+  async listHypotheses(
+    @AuthUser() user: AuthenticatedUser,
+    @Param("org_id") orgId: string,
+    @Param("project_id") projectId: string,
+    @Param("ai_scan_id") scanId: string,
+  ): Promise<TypedResponse<AiScanHypothesisView[]>> {
+    return {
+      data: await this.service.listHypotheses(orgId, projectId, scanId, user),
     };
   }
 

@@ -2,6 +2,8 @@ import { Analysis } from "../../src/base_modules/analyses/analysis.entity";
 import { MemberRole } from "../../src/base_modules/organizations/memberships/orgMembership.types";
 import { AiScan } from "../../src/codeclarity_modules/ai_scans/ai-scan.entity";
 import { AiScanCheckpoint } from "../../src/codeclarity_modules/ai_scans/ai-scan-checkpoint.entity";
+import { AiScanHypothesis } from "../../src/codeclarity_modules/ai_scans/ai-scan-hypothesis.entity";
+import { AiScanSlice } from "../../src/codeclarity_modules/ai_scans/ai-scan-slice.entity";
 import {
   AiScanStepPublisher,
   type InMemoryAiScanStepPublisher,
@@ -152,6 +154,67 @@ describe("AI scan checkpoints (integration)", () => {
         status: "waiting",
         view: TRIAGE_VIEW,
       }),
+    ]);
+  });
+
+  it("lists the hypotheses so far for members, in number order", async () => {
+    const db = testHelper.getDataSource();
+    const slice = await db.getRepository(AiScanSlice).save({
+      scan: { id: scanId },
+      key: "S1",
+      kind: "edge",
+      title: "HTTP server",
+      kept: true,
+      source: "recon",
+      created_on: new Date(),
+    } as unknown as AiScanSlice);
+    const hypothesis = (key: string, rest: object = {}) =>
+      ({
+        scan: { id: scanId },
+        slice: { id: slice.id },
+        key,
+        focus: "authentication",
+        summary: `Summary of ${key}`,
+        severity: "high",
+        likelihood: 0.8,
+        status: "proposed",
+        detail: { confidence: "high", reason: "not for this list" },
+        created_on: new Date(),
+        ...rest,
+      }) as unknown as AiScanHypothesis;
+    await db
+      .getRepository(AiScanHypothesis)
+      .save([
+        hypothesis("H10", { severity: null, detail: { confidence: "" } }),
+        hypothesis("H2"),
+      ]);
+
+    const res = await testHelper.makeAuthenticatedRequest(
+      "GET",
+      `${base}/${scanId}/hypotheses`,
+      member.accessToken,
+    );
+    expect(res.statusCode).toBe(200);
+    const shared = {
+      focus: "authentication",
+      status: "proposed",
+      slice: { key: "S1", title: "HTTP server" },
+    };
+    expect(res.json().data).toEqual([
+      {
+        ...shared,
+        key: "H2",
+        summary: "Summary of H2",
+        severity: "high",
+        confidence: "high",
+      },
+      {
+        ...shared,
+        key: "H10",
+        summary: "Summary of H10",
+        severity: null,
+        confidence: null,
+      },
     ]);
   });
 

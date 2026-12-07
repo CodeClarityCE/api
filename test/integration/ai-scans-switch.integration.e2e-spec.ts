@@ -448,6 +448,7 @@ describe("AI scans switch, roles and visibility (integration)", () => {
       for (const path of [
         `${otherBase}/${id}`,
         `${otherBase}/${id}/checkpoints`,
+        `${otherBase}/${id}/hypotheses`,
         `${otherBase}/${id}/findings`,
       ]) {
         const res = await testHelper.makeAuthenticatedRequest(

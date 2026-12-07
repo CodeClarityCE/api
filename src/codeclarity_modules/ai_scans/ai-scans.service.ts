@@ -52,6 +52,10 @@ import { AiScanEndpointConsent } from "./ai-scan-endpoint-consent.entity";
 import { consentState, latestConsents } from "./ai-scan-endpoint-consents";
 import { AiScanFinding } from "./ai-scan-finding.entity";
 import { hiddenBehind } from "./ai-scan-finding-view";
+import {
+  AiScanHypothesis,
+  AiScanHypothesisView,
+} from "./ai-scan-hypothesis.entity";
 import { AiScanRecordFetcher } from "./ai-scan-record-fetcher";
 import { AiScanStepPublisher } from "./ai-scan-step-publisher";
 import {
@@ -632,6 +636,37 @@ export class AiScansService {
           : null,
       }),
     );
+  }
+
+  /** The scan's hypotheses in the order triage gave them; they arrive slice by slice. */
+  async listHypotheses(
+    orgId: string,
+    projectId: string,
+    scanId: string,
+    user: AuthenticatedUser,
+  ): Promise<AiScanHypothesisView[]> {
+    await this.authorize(orgId, projectId, user, MemberRole.USER);
+    await this.find(orgId, projectId, scanId);
+    const rows = await this.scans.manager.getRepository(AiScanHypothesis).find({
+      where: { scan: { id: scanId } },
+      relations: { slice: true },
+    });
+    // Keys are H1, H2, ..., H10, so they sort by number.
+    const order = (h: AiScanHypothesis): number => Number(h.key.slice(1));
+    return rows
+      .sort((a, b) => order(a) - order(b))
+      .map((h) => ({
+        key: h.key,
+        summary: h.summary,
+        focus: h.focus,
+        severity: h.severity,
+        // The service writes "" when there is no likelihood.
+        confidence: h.detail?.["confidence"]
+          ? (h.detail["confidence"] as string)
+          : null,
+        status: h.status,
+        slice: { key: h.slice.key, title: h.slice.title },
+      }));
   }
 
   /**
