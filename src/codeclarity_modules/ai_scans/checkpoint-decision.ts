@@ -17,6 +17,8 @@ interface ViewItem {
 /** The parts of a stored checkpoint view a decision is checked against. */
 export interface CheckpointView {
   kind: string;
+  // The hypothesis an iteration checkpoint asks about.
+  hypothesis?: string;
   items?: ViewItem[];
   slices?: { id: string }[];
   catalog?: string[];
@@ -36,7 +38,7 @@ interface NewHypothesis {
   reason?: string;
 }
 
-/** A checkpoint decision as the service reads it (#499 kinds). */
+/** A checkpoint decision as the service reads it. */
 export interface CheckpointDecision {
   kind?: string;
   remove?: string[];
@@ -157,6 +159,43 @@ const BY_KIND: Record<string, (c: Check, d: CheckpointDecision) => void> = {
   findings: checkFindings,
 };
 
+// The marks a decision needs: each item it names, each added entry, note and redirect.
+function markKeys(view: CheckpointView, d: CheckpointDecision): string[] {
+  const keys = [
+    ...strings(d.remove),
+    ...(d.change ?? []).map((c) => c.id ?? ""),
+    ...strings(d.accept),
+    ...strings(d.reject),
+    ...strings(d.accepted),
+    ...strings(d.rejected),
+  ];
+  if (d.kind === "iteration" && view.hypothesis) keys.push(view.hypothesis);
+  (Array.isArray(d.add) ? d.add : []).forEach((_, i) => keys.push(`add:${i}`));
+  (d.guidance ?? []).forEach((_, i) => keys.push(`guidance:${i}`));
+  if (d.redirect) keys.push("redirect");
+  return keys;
+}
+
+function checkMarks(
+  c: Check,
+  view: CheckpointView,
+  d: CheckpointDecision,
+): void {
+  const marks = d.marks;
+  if (typeof marks !== "object" || marks === null || Array.isArray(marks)) {
+    c.errs.push("marks are required");
+    return;
+  }
+  for (const [id, m] of Object.entries(marks)) {
+    if (m !== "suggested" && m !== "typed") {
+      c.errs.push(`mark of ${id} must be suggested or typed`);
+    }
+  }
+  for (const k of markKeys(view, d)) {
+    if (!(k in marks)) c.errs.push(`missing mark for ${k}`);
+  }
+}
+
 /** Lists what is wrong with a decision for this view; empty when the service can apply it. */
 export function checkDecision(
   view: CheckpointView,
@@ -193,10 +232,6 @@ export function checkDecision(
       (ids.has(id) || (kind === "slice" && c.active.has(id)));
     if (!known) c.errs.push(`guidance names unknown ${kind} ${id}`);
   }
-  for (const [id, m] of Object.entries(d.marks ?? {})) {
-    if (m !== "suggested" && m !== "typed") {
-      c.errs.push(`mark of ${id} must be suggested or typed`);
-    }
-  }
+  checkMarks(c, view, d);
   return c.errs;
 }

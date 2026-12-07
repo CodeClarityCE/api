@@ -30,15 +30,16 @@ const location = (file: string, line: number | null): SarifLocation => ({
   },
 });
 
-/** A SARIF 2.1.0 log of a scan's findings, without refuted ones and false positives. */
+/** A SARIF 2.1.0 log of a scan's findings, without false positives and refuted ones nobody confirmed. */
 export function toSarif(
   scan: { id: string; source_commit: string | null },
   items: SarifFinding[],
 ): Record<string, unknown> {
   const kept = items.filter(
     ({ finding }) =>
-      finding.verdict !== "refuted" &&
-      finding.review_state !== AiScanFindingReviewState.FALSE_POSITIVE,
+      finding.review_state === AiScanFindingReviewState.CONFIRMED ||
+      (finding.verdict !== "refuted" &&
+        finding.review_state !== AiScanFindingReviewState.FALSE_POSITIVE),
   );
   const rules = new Map<string, Record<string, unknown>>();
   const results = kept.map(({ finding, note }) => {

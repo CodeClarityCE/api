@@ -135,10 +135,7 @@ export interface AnthropicPreflightTarget {
   api_key: string;
 }
 
-/**
- * The Anthropic preflight: a model lookup with the key (GET /v1/models/:id). One REST call, so the
- * API takes no SDK dependency for it; the service's scans use the official Go SDK. Never throws.
- */
+/** The Anthropic preflight: looks the model up with the key (GET /v1/models/:id). Never throws. */
 export async function preflightAnthropic(
   target: AnthropicPreflightTarget,
 ): Promise<AiScanEndpointPreflight> {

@@ -1,3 +1,4 @@
+import type { QueryRunner } from "typeorm";
 import type { QueryDeepPartialEntity } from "typeorm/query-builder/QueryPartialEntity";
 
 import {
@@ -6,7 +7,9 @@ import {
 } from "../../src/base_modules/analyses/analysis.entity";
 import { MemberRole } from "../../src/base_modules/organizations/memberships/orgMembership.types";
 import { AiScan } from "../../src/codeclarity_modules/ai_scans/ai-scan.entity";
+import { AiScanEndpointKind } from "../../src/codeclarity_modules/ai_scans/ai-scan-endpoint.types";
 import {
+  AI_SCAN_START_LOCK,
   AiScanMode,
   AiScanStatus,
 } from "../../src/codeclarity_modules/ai_scans/ai-scans.types";
@@ -86,7 +89,11 @@ describe("AI scans switch, roles and visibility (integration)", () => {
       created_by: { id: moderator.user.id },
       mode: AiScanMode.COMPANION,
       endpoint_row: { id: endpointId },
-      endpoint: { id: endpointId, name: "Lab Ollama", kind: "ollama" },
+      endpoint: {
+        id: endpointId,
+        name: "Lab Ollama",
+        kind: AiScanEndpointKind.OLLAMA,
+      },
       status: AiScanStatus.QUEUED,
       created_on: new Date(),
     });
@@ -227,6 +234,86 @@ describe("AI scans switch, roles and visibility (integration)", () => {
         moderator.accessToken,
       );
       expect(stop.statusCode).toBe(201);
+    });
+
+    // Holds the start lock of the organization in a transaction until the callback ends.
+    const withStartLock = async (
+      during: (q: QueryRunner) => Promise<void>,
+    ): Promise<void> => {
+      const q = testHelper.getDataSource().createQueryRunner();
+      await q.connect();
+      await q.startTransaction();
+      try {
+        await q.query("SELECT pg_advisory_xact_lock($1, hashtext($2))", [
+          AI_SCAN_START_LOCK,
+          admin.organization.id,
+        ]);
+        await during(q);
+        await q.commitTransaction();
+      } finally {
+        await q.release();
+      }
+    };
+
+    // Waits until some request is blocked on an advisory lock.
+    const someoneWaits = async (): Promise<void> => {
+      for (let i = 0; i < 100; i++) {
+        const [row] = await testHelper
+          .getDataSource()
+          .query(
+            `SELECT count(*)::int AS n FROM pg_locks WHERE locktype = 'advisory' AND NOT granted`,
+          );
+        if (row.n > 0) return;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      throw new Error("no request waited for the start lock");
+    };
+
+    it("cancels a scan whose start held the lock while the switch went off", async () => {
+      await switchTo(true);
+      let off!: ReturnType<typeof switchTo>;
+      let id = "";
+      await withStartLock(async (q) => {
+        off = switchTo(false);
+        await someoneWaits();
+        id = (
+          await q.query(
+            `INSERT INTO ai_scan ("organizationId", "projectId", mode, status, created_on)
+             VALUES ($1, $2, 'companion', 'queued', now()) RETURNING id`,
+            [admin.organization.id, projectId],
+          )
+        )[0].id;
+      });
+      expect((await off).statusCode).toBe(200);
+      expect((await scans().findOneByOrFail({ id })).status).toBe("stopped");
+    });
+
+    it("refuses a start that waited for the lock while the switch went off", async () => {
+      await switchTo(true);
+      let started!: ReturnType<typeof start>;
+      await withStartLock(async () => {
+        started = start();
+        await someoneWaits();
+        await testHelper
+          .getDataSource()
+          .query(
+            `UPDATE organization SET ai_scans_enabled = false WHERE id = $1`,
+            [admin.organization.id],
+          );
+      });
+      const res = await started;
+      expect(res.statusCode).toBe(403);
+      expect(res.json().error_code).toBe("AiScansNotEnabled");
+      expect(await scans().count()).toBe(0);
+    });
+
+    it("leaves an answered scan waiting for a free slot alone", async () => {
+      await switchTo(true);
+      const resuming = await scanIn({ started_on: new Date(), step_seq: 3 });
+      expect((await switchTo(false)).statusCode).toBe(200);
+      expect((await scans().findOneByOrFail({ id: resuming })).status).toBe(
+        "queued",
+      );
     });
 
     it("leaves another organization's queued scans alone", async () => {

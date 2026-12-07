@@ -1,8 +1,8 @@
 import { MigrationInterface, QueryRunner } from "typeorm";
 
-// When the AI scan service's reaper deleted a scan's record and source archive (#525).
-export class AddAiScanRecordDeletedAt1842393600000 implements MigrationInterface {
-  name = "AddAiScanRecordDeletedAt1842393600000";
+// When the AI scan service's reaper deleted a scan's record and source archive.
+export class AddAiScanRecordDeletedAt1797033600600 implements MigrationInterface {
+  name = "AddAiScanRecordDeletedAt1797033600600";
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(

@@ -16,7 +16,23 @@ import type { Project } from "../../base_modules/projects/project.entity";
 import type { User } from "../../base_modules/users/users.entity";
 
 import type { AiScanEndpoint } from "./ai-scan-endpoint.entity";
+import type { AiScanEndpointKind, PriceTable } from "./ai-scan-endpoint.types";
 import { AiScanMode, AiScanStatus } from "./ai-scans.types";
+
+/** Endpoint settings a scan freezes at start; the service runs the scan with them. */
+export interface FrozenEndpoint {
+  id: string;
+  name: string;
+  kind: AiScanEndpointKind;
+  model: string;
+  baseUrl: string;
+  contextLength: number | null;
+  maxConcurrentScans: number;
+  // Hosted endpoints only; the key is never frozen, the service reads it at every request.
+  priceTable?: PriceTable;
+  maxCostPerScanUsd?: number;
+  consentId?: string;
+}
 
 /** One AI scan of a project; the AI scan service runs it step by step. */
 @Entity()
@@ -74,7 +90,7 @@ export class AiScan {
 
   // The endpoint settings the scan runs with, frozen at start.
   @Column({ type: "jsonb", nullable: true })
-  endpoint!: Record<string, unknown> | null;
+  endpoint!: FrozenEndpoint | null;
 
   // What a hosted scan has spent so far; the service adds each model turn's cost.
   @ApiProperty({

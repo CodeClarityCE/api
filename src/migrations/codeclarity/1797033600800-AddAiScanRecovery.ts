@@ -1,9 +1,9 @@
 import { MigrationInterface, QueryRunner } from "typeorm";
 
-// AI scan recovery, stop and progress (#530): running time for the 48 h cap, stop reason and
+// AI scan recovery, stop and progress: running time for the 48 h cap, stop reason and
 // who stopped, step claims for the heartbeat reaper, and probe durations for the estimate.
-export class AddAiScanRecovery1842825600000 implements MigrationInterface {
-  name = "AddAiScanRecovery1842825600000";
+export class AddAiScanRecovery1797033600800 implements MigrationInterface {
+  name = "AddAiScanRecovery1797033600800";
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(

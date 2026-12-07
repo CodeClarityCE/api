@@ -141,8 +141,9 @@ export const DEFAULT_MAX_CONCURRENT_SCANS: Record<AiScanEndpointKind, number> =
     [AiScanEndpointKind.ANTHROPIC]: 4,
   };
 
-const isAnthropic = (o: { kind?: AiScanEndpointKind }): boolean =>
-  o.kind === AiScanEndpointKind.ANTHROPIC;
+/** True for a hosted endpoint, whose scans send code off the instance. */
+export const isHosted = (o: { kind?: unknown } | null | undefined): boolean =>
+  o?.kind === AiScanEndpointKind.ANTHROPIC;
 
 // unchecked until the first preflight; failing keeps the error in status_error.
 export enum AiScanEndpointStatus {
@@ -185,7 +186,7 @@ export class AiScanEndpointCreateBody {
     description: `Model tag; Anthropic defaults to ${ANTHROPIC_DEFAULT_MODEL}.`,
   })
   @ValidateIf(
-    (o: AiScanEndpointCreateBody) => !isAnthropic(o) || o.model !== undefined,
+    (o: AiScanEndpointCreateBody) => !isHosted(o) || o.model !== undefined,
   )
   @IsString()
   @IsNotEmpty()
@@ -198,8 +199,7 @@ export class AiScanEndpointCreateBody {
     description: `Required for Ollama; Anthropic defaults to ${ANTHROPIC_BASE_URL}.`,
   })
   @ValidateIf(
-    (o: AiScanEndpointCreateBody) =>
-      !isAnthropic(o) || o.base_url !== undefined,
+    (o: AiScanEndpointCreateBody) => !isHosted(o) || o.base_url !== undefined,
   )
   @IsUrl(URL_OPTIONS)
   @MaxLength(500)
@@ -231,8 +231,7 @@ export class AiScanEndpointCreateBody {
     description: "Anthropic only, required: the API key. Never returned.",
   })
   @ValidateIf(
-    (o: AiScanEndpointVerifyBody) =>
-      isAnthropic(o) && o.endpoint_id === undefined,
+    (o: AiScanEndpointVerifyBody) => isHosted(o) && o.endpoint_id === undefined,
   )
   @IsString()
   @IsNotEmpty()
@@ -254,7 +253,7 @@ export class AiScanEndpointCreateBody {
     required: false,
     description: "Anthropic only, required: the most one scan may cost.",
   })
-  @ValidateIf((o: AiScanEndpointCreateBody) => isAnthropic(o))
+  @ValidateIf((o: AiScanEndpointCreateBody) => isHosted(o))
   @IsNumber()
   @Min(0.01)
   @Max(100000)

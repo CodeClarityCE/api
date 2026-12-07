@@ -23,6 +23,9 @@ export enum AiScanStatus {
   FAILED = "failed",
 }
 
+/** Advisory lock class, with hashtext(organization id), that serializes starts and the switch-off. */
+export const AI_SCAN_START_LOCK = 520_001;
+
 export enum AiScanMode {
   COMPANION = "companion",
   UNATTENDED = "unattended",
@@ -82,7 +85,7 @@ export class AiScanEarlierRun {
 export class AiScanCheckpointAnswerBody {
   @ApiProperty({
     description:
-      "The checkpoint decision: kind, the kind's fields, guidance and a suggested or typed mark per item.",
+      "The checkpoint decision: kind, the kind's fields, guidance and the required marks, suggested or typed: one per decided item id, per added entry (add:<i>), per note (guidance:<i>) and for a redirect.",
     example: { kind: "iteration", action: "stop", marks: { H1: "suggested" } },
   })
   @IsObject()

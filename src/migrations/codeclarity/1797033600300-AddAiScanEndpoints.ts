@@ -1,8 +1,8 @@
 import { MigrationInterface, QueryRunner } from "typeorm";
 
-// Organization model endpoints for AI scans (#517); a scan points at the one it started on.
-export class AddAiScanEndpoints1841702400000 implements MigrationInterface {
-  name = "AddAiScanEndpoints1841702400000";
+// Organization model endpoints for AI scans; a scan points at the one it started on.
+export class AddAiScanEndpoints1797033600300 implements MigrationInterface {
+  name = "AddAiScanEndpoints1797033600300";
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(

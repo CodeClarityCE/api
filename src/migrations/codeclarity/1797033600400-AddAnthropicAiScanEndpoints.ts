@@ -1,8 +1,8 @@
 import { MigrationInterface, QueryRunner } from "typeorm";
 
-// Anthropic endpoints (#518): encrypted key, price table and cost cap; scans keep their running cost.
-export class AddAnthropicAiScanEndpoints1841788800000 implements MigrationInterface {
-  name = "AddAnthropicAiScanEndpoints1841788800000";
+// Anthropic endpoints: encrypted key, price table and cost cap; scans keep their running cost.
+export class AddAnthropicAiScanEndpoints1797033600400 implements MigrationInterface {
+  name = "AddAnthropicAiScanEndpoints1797033600400";
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(

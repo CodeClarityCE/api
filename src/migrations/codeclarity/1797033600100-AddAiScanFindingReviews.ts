@@ -1,8 +1,8 @@
 import { MigrationInterface, QueryRunner } from "typeorm";
 
-// AI scan finding reviews (#506): review history, the current state, New marks and carry-over.
-export class AddAiScanFindingReviews1841356800000 implements MigrationInterface {
-  name = "AddAiScanFindingReviews1841356800000";
+// AI scan finding reviews: review history, the current state, New marks and carry-over.
+export class AddAiScanFindingReviews1797033600100 implements MigrationInterface {
+  name = "AddAiScanFindingReviews1797033600100";
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(

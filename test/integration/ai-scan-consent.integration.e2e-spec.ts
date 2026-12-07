@@ -6,6 +6,7 @@ import { MemberRole } from "../../src/base_modules/organizations/memberships/org
 import { Organization } from "../../src/base_modules/organizations/organization.entity";
 import { AiScan } from "../../src/codeclarity_modules/ai_scans/ai-scan.entity";
 import { AiScanEndpoint } from "../../src/codeclarity_modules/ai_scans/ai-scan-endpoint.entity";
+import { AiScanEndpointStatus } from "../../src/codeclarity_modules/ai_scans/ai-scan-endpoint.types";
 import { AiScanEndpointConsent } from "../../src/codeclarity_modules/ai_scans/ai-scan-endpoint-consent.entity";
 import { AiScanStatus } from "../../src/codeclarity_modules/ai_scans/ai-scans.types";
 import { Result } from "../../src/codeclarity_modules/results/result.entity";
@@ -373,7 +374,12 @@ describe("Consent for hosted AI scan endpoints (integration)", () => {
         model: "qwen4-35b-a3b-scan:128k",
         base_url: "http://127.0.0.1:11434",
       });
-      return res.json().id as string;
+      const id = res.json().id as string;
+      // Nothing serves that URL here; treat it as checked so scans can start on it.
+      await db()
+        .getRepository(AiScanEndpoint)
+        .update(id, { status: AiScanEndpointStatus.OK });
+      return id;
     };
 
     beforeEach(async () => {

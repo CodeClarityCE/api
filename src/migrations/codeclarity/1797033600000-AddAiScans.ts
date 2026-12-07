@@ -1,6 +1,6 @@
 import { MigrationInterface, QueryRunner } from "typeorm";
 
-// AI scans (#505): the scan row the AI scan service runs, and its slices, hypotheses, findings and checkpoints.
+// AI scans: the scan row the AI scan service runs, and its slices, hypotheses, findings and checkpoints.
 export class AddAiScans1797033600000 implements MigrationInterface {
   name = "AddAiScans1797033600000";
 

@@ -1,9 +1,11 @@
 import { PublicAPIError } from "src/types/error.types";
 
+import type { AiScanStatus } from "./ai-scans.types";
+
 /** An active scan a refused start names, so the user can open it. */
 export interface ActiveAiScan {
   id: string;
-  status: string;
+  status: AiScanStatus;
   project_id: string;
   project_name: string;
   created_on: string;

@@ -4,24 +4,24 @@ import { Client } from "pg";
 import { DataSource, type MigrationInterface } from "typeorm";
 
 import { AddAiScans1797033600000 } from "../../src/migrations/codeclarity/1797033600000-AddAiScans";
-import { AddAiScanFindingReviews1841356800000 } from "../../src/migrations/codeclarity/1841356800000-AddAiScanFindingReviews";
-import { AddAiScanEndpoints1841702400000 } from "../../src/migrations/codeclarity/1841702400000-AddAiScanEndpoints";
-import { AddAnthropicAiScanEndpoints1841788800000 } from "../../src/migrations/codeclarity/1841788800000-AddAnthropicAiScanEndpoints";
-import { AddAiScanEndpointConsent1841875200000 } from "../../src/migrations/codeclarity/1841875200000-AddAiScanEndpointConsent";
-import { AddAiScanRecordDeletedAt1842393600000 } from "../../src/migrations/codeclarity/1842393600000-AddAiScanRecordDeletedAt";
-import { AddAiScanPipeline1842739200000 } from "../../src/migrations/codeclarity/1842739200000-AddAiScanPipeline";
-import { AddAiScanRecovery1842825600000 } from "../../src/migrations/codeclarity/1842825600000-AddAiScanRecovery";
+import { AddAiScanFindingReviews1797033600100 } from "../../src/migrations/codeclarity/1797033600100-AddAiScanFindingReviews";
+import { AddAiScanEndpoints1797033600300 } from "../../src/migrations/codeclarity/1797033600300-AddAiScanEndpoints";
+import { AddAnthropicAiScanEndpoints1797033600400 } from "../../src/migrations/codeclarity/1797033600400-AddAnthropicAiScanEndpoints";
+import { AddAiScanEndpointConsent1797033600500 } from "../../src/migrations/codeclarity/1797033600500-AddAiScanEndpointConsent";
+import { AddAiScanRecordDeletedAt1797033600600 } from "../../src/migrations/codeclarity/1797033600600-AddAiScanRecordDeletedAt";
+import { AddAiScanPipeline1797033600700 } from "../../src/migrations/codeclarity/1797033600700-AddAiScanPipeline";
+import { AddAiScanRecovery1797033600800 } from "../../src/migrations/codeclarity/1797033600800-AddAiScanRecovery";
 
 // The AI scan migrations, oldest first.
 const AI_SCAN_MIGRATIONS = [
   AddAiScans1797033600000,
-  AddAiScanFindingReviews1841356800000,
-  AddAiScanEndpoints1841702400000,
-  AddAnthropicAiScanEndpoints1841788800000,
-  AddAiScanEndpointConsent1841875200000,
-  AddAiScanRecordDeletedAt1842393600000,
-  AddAiScanPipeline1842739200000,
-  AddAiScanRecovery1842825600000,
+  AddAiScanFindingReviews1797033600100,
+  AddAiScanEndpoints1797033600300,
+  AddAnthropicAiScanEndpoints1797033600400,
+  AddAiScanEndpointConsent1797033600500,
+  AddAiScanRecordDeletedAt1797033600600,
+  AddAiScanPipeline1797033600700,
+  AddAiScanRecovery1797033600800,
 ];
 
 const connection = {

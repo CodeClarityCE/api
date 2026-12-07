@@ -652,6 +652,24 @@ describe("AI scan findings (integration)", () => {
       ]);
       expect(results[2]!.properties.verdict).toBeNull();
     });
+
+    it("exports a refuted finding a person confirmed, as the default list shows it", async () => {
+      const { scan, ids } = await seedScan([
+        { key: "F1", verdict: "refuted" },
+        { key: "F2", verdict: "refuted" },
+      ]);
+      await repo(AiScanFinding).update(ids["F1"]!, {
+        review_state: "confirmed",
+      } as never);
+
+      const sarif = (await request("GET", `/${scan.id}/sarif`)).json();
+
+      expect(
+        sarif.runs[0].results.map(
+          (r: { properties: { key: string } }) => r.properties.key,
+        ),
+      ).toEqual(["F1"]);
+    });
   });
 
   describe("scan list and page", () => {
