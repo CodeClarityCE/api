@@ -30,6 +30,7 @@ import {
 import { Result } from "src/codeclarity_modules/results/result.entity";
 import { CodeClarityLogger } from "src/services/logger.service";
 import { EntityNotFound, NotAuthorized } from "src/types/error.types";
+import { trimTrailingSlashes } from "src/utils/outbound-url";
 
 import {
   AiScan,
@@ -861,7 +862,7 @@ export class AiScansService {
 // The web prefix of a file at the commit on GitHub or GitLab, or null.
 function linkBase(project: Project, commit: string | null): string | null {
   if (!commit || !(project.url ?? "").startsWith("https://")) return null;
-  const repo = project.url.replace(/\/+$/, "").replace(/\.git$/, "");
+  const repo = trimTrailingSlashes(project.url).replace(/\.git$/, "");
   if (project.integration_provider === IntegrationProvider.GITHUB) {
     return `${repo}/blob/${commit}/`;
   }

@@ -60,6 +60,13 @@ function hostOf(entry: string): string | undefined {
   }
 }
 
+/** A url without trailing slashes; a loop, since /\/+$/ is quadratic on runs of slashes. */
+export function trimTrailingSlashes(url: string): string {
+  let end = url.length;
+  while (end > 0 && url[end - 1] === "/") end--;
+  return url.slice(0, end);
+}
+
 /**
  * GitLab hosts the operator allows on internal addresses and plain http,
  * from the comma-separated GITLAB_ALLOWED_PRIVATE_HOSTS setting.

@@ -4,6 +4,7 @@ import {
   HostLookupFailed,
   pinnedFetch,
   resolveOutboundUrl,
+  trimTrailingSlashes,
 } from "src/utils/outbound-url";
 
 import {
@@ -48,7 +49,7 @@ async function ollama<T>(
   path: string,
   body?: unknown,
 ): Promise<T> {
-  const url = `${target.base_url.replace(/\/+$/, "")}${path}`;
+  const url = `${trimTrailingSlashes(target.base_url)}${path}`;
   let res: Response;
   try {
     res = await pinnedFetch(url, {
@@ -145,7 +146,7 @@ export async function preflightAnthropic(
     version: null,
     context_length: null,
   };
-  const url = `${target.base_url.replace(/\/+$/, "")}/v1/models/${encodeURIComponent(target.model)}`;
+  const url = `${trimTrailingSlashes(target.base_url)}/v1/models/${encodeURIComponent(target.model)}`;
   let res: Response;
   try {
     res = await pinnedFetch(url, {
