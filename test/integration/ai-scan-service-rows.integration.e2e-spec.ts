@@ -200,7 +200,7 @@ describe("AI scan finding rows written by the service (integration)", () => {
         slice: { key: "S1", title: "Routes" },
         hypothesis: { key: "H4", focus: "path-traversal" },
         pass: 1,
-        verifier: "P13",
+        verifier: "P23",
       },
     });
     expect(page.reviews[0]).toMatchObject({

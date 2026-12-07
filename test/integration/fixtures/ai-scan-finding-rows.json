@@ -8,9 +8,7 @@
           "end_line": 8,
           "file": "src/routes/admin.ts",
           "flag": null,
-          "lines": [
-            "adminRouter.post(\"/reset\", async (_req, res) =\u003e {"
-          ],
+          "lines": ["adminRouter.post(\"/reset\", async (_req, res) =\u003e {"],
           "start_line": 8
         }
       ],
@@ -90,9 +88,7 @@
           "end_line": 9,
           "file": "src/routes/admin.ts",
           "flag": "quoted lines not found",
-          "lines": [
-            "await db.query(\"DROP TABLE users\");"
-          ],
+          "lines": ["await db.query(\"DROP TABLE users\");"],
           "start_line": 9
         }
       ],
@@ -131,9 +127,7 @@
           "end_line": 10,
           "file": "src/routes/files.ts",
           "flag": null,
-          "lines": [
-            "const file = path.join(\"/srv/files\", req.params.name);"
-          ],
+          "lines": ["const file = path.join(\"/srv/files\", req.params.name);"],
           "start_line": 10
         }
       ],
@@ -172,9 +166,7 @@
           "end_line": 11,
           "file": "src/routes/files.ts",
           "flag": null,
-          "lines": [
-            "res.send(await readFile(file, \"utf8\"));"
-          ],
+          "lines": ["res.send(await readFile(file, \"utf8\"));"],
           "start_line": 11
         }
       ],
@@ -214,9 +206,7 @@
           "end_line": 5,
           "file": "src/lib/auth.ts",
           "flag": null,
-          "lines": [
-            "if (!token || !token.startsWith(\"Bearer \")) {"
-          ],
+          "lines": ["if (!token || !token.startsWith(\"Bearer \")) {"],
           "start_line": 5
         }
       ],
