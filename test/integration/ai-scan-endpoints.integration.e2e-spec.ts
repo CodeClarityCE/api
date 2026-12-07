@@ -117,9 +117,9 @@ describe("AI scan endpoints (integration)", () => {
           kind: "ollama",
           model: TAG,
           measured: true,
-          status: "unchecked",
+          status: "ok",
           status_error: null,
-          checked_at: null,
+          checked_at: expect.any(String),
           base_url: ollama.url,
           context_length: 131072,
           max_concurrent_scans: 2,
@@ -149,9 +149,9 @@ describe("AI scan endpoints (integration)", () => {
           kind: "ollama",
           model: "llama-scan:128k",
           measured: false,
-          status: "unchecked",
-          status_error: null,
-          checked_at: null,
+          status: "failing",
+          status_error: "Ollama has no model llama-scan:128k.",
+          checked_at: expect.any(String),
           base_url: ollama.url,
         },
       ]);
@@ -222,7 +222,17 @@ describe("AI scan endpoints (integration)", () => {
       expect(res.statusCode).toBe(400);
     });
 
-    it("updates fields and asks for a new check when the model or URL changes", async () => {
+    it("checks a new endpoint as it saves and stores a failing result", async () => {
+      ollama.state.numCtx = 32768;
+      const id = await create();
+      expect(await endpoints().findOneByOrFail({ id })).toMatchObject({
+        status: "failing",
+        status_error: expect.stringContaining("32768"),
+        checked_at: expect.any(Date),
+      });
+    });
+
+    it("updates fields and checks again when the model or URL changes", async () => {
       const id = await create();
       await endpoints().update(id, {
         status: AiScanEndpointStatus.OK,
@@ -234,11 +244,13 @@ describe("AI scan endpoints (integration)", () => {
       });
       expect(res.statusCode).toBe(200);
       const row = await endpoints().findOneByOrFail({ id });
+      // The stub serves no other:128k, so the new check fails.
       expect(row).toMatchObject({
         name: "Renamed",
         model: "other:128k",
-        status: "unchecked",
-        checked_at: null,
+        status: "failing",
+        status_error: expect.stringContaining("other:128k"),
+        checked_at: expect.any(Date),
       });
     });
 

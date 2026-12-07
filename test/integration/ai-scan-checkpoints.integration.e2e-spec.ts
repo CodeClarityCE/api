@@ -120,6 +120,7 @@ describe("AI scan checkpoints (integration)", () => {
         stage: "checkpoint:triage",
         step_attempt: 1,
         created_on: new Date(),
+        started_on: new Date(),
       }),
     );
     scanId = scan.id;
@@ -190,7 +191,7 @@ describe("AI scan checkpoints (integration)", () => {
     expect(answered.answered_on).toEqual(expect.any(String));
   });
 
-  it("stores the decision with its marks and queues the apply step", async () => {
+  it("stores the decision with its marks and leaves the apply step to admission", async () => {
     const decision = {
       kind: "triage",
       accept: ["H1"],
@@ -205,7 +206,12 @@ describe("AI scan checkpoints (integration)", () => {
       guidance: [
         { target: { kind: "hypothesis", id: "H1" }, text: "Check jobs too" },
       ],
-      marks: { H1: "suggested", H2: "typed" },
+      marks: {
+        H1: "suggested",
+        H2: "typed",
+        "add:0": "typed",
+        "guidance:0": "typed",
+      },
     };
     const res = await answer({ decision, decision_ms: 4200, why_count: 2 });
     expect(res.statusCode).toBe(201);
@@ -224,15 +230,71 @@ describe("AI scan checkpoints (integration)", () => {
     expect(cp.answered_on).not.toBeNull();
 
     const scan = await scans().findOneByOrFail({ id: scanId });
+    // Queued again, so the service resumes it only when its endpoint has room.
     expect(scan).toMatchObject({
-      status: "running",
+      status: "queued",
       step_seq: 8,
       next_step: { kind: "apply", checkpointId },
       stage: "apply",
       step_attempt: 0,
     });
-    expect(scan.heartbeat_at).not.toBeNull();
-    expect(published().published).toEqual([{ scanId, seq: 8 }]);
+    expect(scan.started_on).not.toBeNull();
+    expect(published().published).toHaveLength(0);
+  });
+
+  it("gives an answered scan waiting for a slot the stop step when stopped", async () => {
+    const decision = {
+      kind: "triage",
+      accept: ["H1"],
+      marks: { H1: "suggested" },
+    };
+    expect(
+      (await answer({ decision, decision_ms: 1, why_count: 0 })).statusCode,
+    ).toBe(201);
+    const stop = await testHelper.makeAuthenticatedRequest(
+      "POST",
+      `${base}/${scanId}/stop`,
+      moderator.accessToken,
+    );
+    expect(stop.statusCode).toBe(201);
+    expect(await scans().findOneByOrFail({ id: scanId })).toMatchObject({
+      status: "running",
+      step_seq: 9,
+      next_step: { kind: "stop" },
+      stop_requested: true,
+    });
+    expect(published().published).toEqual([{ scanId, seq: 9 }]);
+  });
+
+  it("refuses a decision without marks, or without a mark for each decided item", async () => {
+    const none = await answer({
+      decision: { kind: "triage", accept: ["H1"] },
+      decision_ms: 10,
+      why_count: 0,
+    });
+    expect(none.statusCode).toBe(400);
+    expect(none.json().decision_errors).toEqual(["marks are required"]);
+
+    const partial = await answer({
+      decision: {
+        kind: "triage",
+        accept: ["H1"],
+        reject: ["H2"],
+        add: [{ sliceId: "S1", attackFocus: "xss", reason: "Echoes the name" }],
+        guidance: [
+          { target: { kind: "hypothesis", id: "H1" }, text: "Check jobs" },
+        ],
+        marks: { H1: "suggested" },
+      },
+      decision_ms: 10,
+      why_count: 0,
+    });
+    expect(partial.statusCode).toBe(400);
+    expect(partial.json().decision_errors).toEqual([
+      "missing mark for H2",
+      "missing mark for add:0",
+      "missing mark for guidance:0",
+    ]);
   });
 
   it("refuses a decision that names what the checkpoint did not show", async () => {
@@ -257,6 +319,8 @@ describe("AI scan checkpoints (integration)", () => {
         "attack focus telepathy is not in the catalog",
         "an added hypothesis needs a reason",
         "mark of H1 must be suggested or typed",
+        "missing mark for H7",
+        "missing mark for add:0",
       ],
     });
     expect(
@@ -278,7 +342,11 @@ describe("AI scan checkpoints (integration)", () => {
   });
 
   it("says who answered first when two people answer", async () => {
-    const decision = { kind: "triage", accept: ["H1"] };
+    const decision = {
+      kind: "triage",
+      accept: ["H1"],
+      marks: { H1: "suggested" },
+    };
     expect(
       (await answer({ decision, decision_ms: 1, why_count: 0 })).statusCode,
     ).toBe(201);
@@ -289,13 +357,12 @@ describe("AI scan checkpoints (integration)", () => {
       answered_by: { id: moderator.user.id, name: "Mo Derator" },
     });
     expect(second.json().answered_on).toEqual(expect.any(String));
-    expect(published().published).toHaveLength(1);
   });
 
   it("refuses an answer once the scan stopped, leaving the checkpoint waiting", async () => {
     await scans().update(scanId, { status: AiScanStatus.STOPPED });
     const res = await answer({
-      decision: { kind: "triage", accept: ["H1"] },
+      decision: { kind: "triage", accept: ["H1"], marks: { H1: "typed" } },
       decision_ms: 1,
       why_count: 0,
     });

@@ -18,7 +18,7 @@ describe("checkDecision", () => {
         change: [{ id: "S1", title: "API", entryPoints: ["src/a.ts"] }],
         add: [{ title: "Jobs", entryPoints: ["src/jobs.ts"], kind: "edge" }],
         guidance: [{ target: { kind: "slice", id: "S1" }, text: "auth" }],
-        marks: { S1: "typed" },
+        marks: { S1: "typed", "add:0": "typed", "guidance:0": "typed" },
       }),
     ).toEqual([]);
   });
@@ -30,6 +30,7 @@ describe("checkDecision", () => {
         remove: ["S9"],
         add: [{ title: " ", entryPoints: [], exposure: "galaxy" }],
         guidance: [{ target: { kind: "gap", id: "C1" }, text: "" }],
+        marks: { S9: "typed", "add:0": "typed", "guidance:0": "typed" },
       }),
     ).toEqual([
       "unknown slice S9",
@@ -41,21 +42,26 @@ describe("checkDecision", () => {
   });
 
   it("checks an iteration redirect", () => {
-    const view = { ...recon, kind: "iteration" };
+    const view = { ...recon, kind: "iteration", hypothesis: "H1" };
     expect(
       checkDecision(view, {
         kind: "iteration",
         action: "redirect",
         redirect: { sliceId: "S2", attackFocus: "ssrf", reason: "" },
+        marks: { H1: "typed", redirect: "typed" },
       }),
     ).toEqual([
       "unknown slice S2",
       "attack focus ssrf is not in the catalog",
       "redirect needs a reason",
     ]);
-    expect(checkDecision(view, { kind: "iteration", action: "pause" })).toEqual(
-      ["unknown action pause"],
-    );
+    expect(
+      checkDecision(view, {
+        kind: "iteration",
+        action: "pause",
+        marks: { H1: "typed" },
+      }),
+    ).toEqual(["unknown action pause"]);
   });
 
   it("knows merged findings of the findings review", () => {
@@ -68,10 +74,27 @@ describe("checkDecision", () => {
         kind: "findings",
         accepted: ["F5"],
         rejected: ["F5", "F9"],
+        marks: { F5: "typed", F9: "typed" },
       }),
     ).toEqual([
       "unknown finding F9",
       "finding F5 is both accepted and rejected",
     ]);
+  });
+
+  it("needs marks, with one for each decided item and each steering entry", () => {
+    const view = { ...recon, kind: "iteration", hypothesis: "H1" };
+    expect(checkDecision(view, { kind: "iteration", action: "stop" })).toEqual([
+      "marks are required",
+    ]);
+    expect(
+      checkDecision(view, {
+        kind: "iteration",
+        action: "redirect",
+        redirect: { attackFocus: "xss", reason: "Try the form" },
+        guidance: [{ target: { kind: "slice", id: "S1" }, text: "auth" }],
+        marks: { H1: "suggested" },
+      }),
+    ).toEqual(["missing mark for guidance:0", "missing mark for redirect"]);
   });
 });

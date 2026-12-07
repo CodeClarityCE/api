@@ -29,6 +29,7 @@ import {
   OrganizationsRepository,
   UsersRepository,
 } from "src/base_modules/shared/repositories";
+import { AI_SCAN_START_LOCK } from "src/codeclarity_modules/ai_scans/ai-scans.types";
 import {
   DEFAULT_SERVICE_LEVEL_TARGETS,
   type ServiceLevelTargetDays,
@@ -812,10 +813,17 @@ export class OrganizationsService {
     }
     const cancelled: { project: string }[] =
       await this.organizationsRepository.runInTransaction(async (manager) => {
+        // Waits for a start in progress, so its scan is cancelled too.
+        await manager.query("SELECT pg_advisory_xact_lock($1, hashtext($2))", [
+          AI_SCAN_START_LOCK,
+          orgId,
+        ]);
+        // A queued scan that has started waits for a slot after an answer; it is not cancelled.
         const [rows] = await manager.query<[{ project: string }[], number]>(
           `UPDATE ai_scan s SET status = 'stopped', stop_reason = $2, "stoppedById" = $3, ended_on = now()
            FROM project p
-           WHERE s."organizationId" = $1 AND s.status = 'queued' AND p.id = s."projectId"
+           WHERE s."organizationId" = $1 AND s.status = 'queued' AND s.started_on IS NULL
+             AND p.id = s."projectId"
            RETURNING p.name AS project`,
           [orgId, AI_SCANS_SWITCHED_OFF, user.userId],
         );

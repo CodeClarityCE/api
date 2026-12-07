@@ -25,14 +25,18 @@ import {
 } from "src/base_modules/projects/project.entity";
 import {
   MembershipsRepository,
-  OrganizationsRepository,
   ProjectsRepository,
 } from "src/base_modules/shared/repositories";
 import { Result } from "src/codeclarity_modules/results/result.entity";
 import { CodeClarityLogger } from "src/services/logger.service";
 import { EntityNotFound, NotAuthorized } from "src/types/error.types";
 
-import { AiScan, AiScanConsentSummary, AiScanView } from "./ai-scan.entity";
+import {
+  AiScan,
+  AiScanConsentSummary,
+  AiScanView,
+  type FrozenEndpoint,
+} from "./ai-scan.entity";
 import {
   AiScanCheckpoint,
   AiScanCheckpointView,
@@ -40,9 +44,8 @@ import {
 import { AiScanEndpoint } from "./ai-scan-endpoint.entity";
 import {
   AiScanConsentState,
-  AiScanEndpointKind,
   AiScanEndpointStatus,
-  type PriceTable,
+  isHosted,
 } from "./ai-scan-endpoint.types";
 import { AiScanEndpointConsent } from "./ai-scan-endpoint-consent.entity";
 import { consentState, latestConsents } from "./ai-scan-endpoint-consents";
@@ -66,6 +69,7 @@ import {
   NotJavaScriptProject,
 } from "./ai-scans.errors";
 import {
+  AI_SCAN_START_LOCK,
   AiScanCheckpointAnswerBody,
   AiScanCheckpointStatus,
   AiScanCreateBody,
@@ -96,7 +100,6 @@ const STOPPED_BY_USER = "Stopped by a user.";
 export const HOSTED_NOT_ALLOWED = "Not allowed for this project.";
 
 // Serialises scan starts per organization, with the organization's id as the second key.
-const CREATE_LOCK = 520_001;
 
 const ACTIVE_STATUSES = [
   AiScanStatus.QUEUED,
@@ -110,25 +113,9 @@ function maxActivePerOrg(): number {
   return Number.isInteger(n) && n >= 1 ? n : 2;
 }
 
-/** Endpoint settings a scan freezes at start; the service runs the scan with them. */
-interface FrozenEndpoint {
-  id: string;
-  name: string;
-  kind: AiScanEndpointKind;
-  model: string;
-  baseUrl: string;
-  contextLength: number | null;
-  maxConcurrentScans: number;
-  // Hosted endpoints only; the key is never frozen, the service reads it at every request.
-  priceTable?: PriceTable;
-  maxCostPerScanUsd?: number;
-  consentId?: string;
-}
-
 // The consent a hosted scan pinned at start, if any.
 function pinnedConsentId(scan: AiScan): string | null {
-  const id = scan.endpoint?.["consentId"];
-  return typeof id === "string" ? id : null;
+  return scan.endpoint?.consentId ?? null;
 }
 
 // A hosted scan's running cost against its frozen cap; both null on Ollama.
@@ -136,7 +123,7 @@ function costOf(scan: AiScan): {
   cost_usd: number | null;
   cost_cap_usd: number | null;
 } {
-  const cap = scan.endpoint?.["maxCostPerScanUsd"];
+  const cap = scan.endpoint?.maxCostPerScanUsd;
   if (typeof cap !== "number") return { cost_usd: null, cost_cap_usd: null };
   return { cost_usd: scan.cost_usd ?? 0, cost_cap_usd: cap };
 }
@@ -149,7 +136,6 @@ export class AiScansService {
     private readonly stepPublisher: AiScanStepPublisher,
     private readonly recordFetcher: AiScanRecordFetcher,
     private readonly membershipsRepository: MembershipsRepository,
-    private readonly organizationsRepository: OrganizationsRepository,
     private readonly projectsRepository: ProjectsRepository,
     private readonly auditLog: OrganizationLoggerService,
     @InjectRepository(AiScan, "codeclarity")
@@ -299,8 +285,7 @@ export class AiScansService {
     user: AuthenticatedUser,
   ): Promise<string> {
     await this.authorize(orgId, projectId, user, MemberRole.MODERATOR);
-    const org = await this.organizationsRepository.getOrganizationById(orgId);
-    if (!org.ai_scans_enabled) throw new AiScansNotEnabled();
+    await this.assertEnabled(this.scans.manager, orgId);
     const analysis = await this.analyses.findOne({
       where: {
         ...(body.analysis_id ? { id: body.analysis_id } : {}),
@@ -322,9 +307,11 @@ export class AiScansService {
     );
     const scan = await this.scans.manager.transaction(async (tx) => {
       await tx.query("SELECT pg_advisory_xact_lock($1, hashtext($2))", [
-        CREATE_LOCK,
+        AI_SCAN_START_LOCK,
         orgId,
       ]);
+      // Checked again under the lock the switch-off takes, so no start slips past it.
+      await this.assertEnabled(tx, orgId);
       const active = await this.activeScans(tx, orgId);
       const onProject = active.filter((s) => s.project_id === projectId);
       if (onProject.length > 0) throw new AiScanProjectBusy(onProject);
@@ -356,6 +343,14 @@ export class AiScansService {
   }
 
   // The organization's queued, running and waiting scans, oldest first.
+  private async assertEnabled(m: EntityManager, orgId: string): Promise<void> {
+    const [row] = await m.query<{ enabled: boolean }[]>(
+      `SELECT ai_scans_enabled AS enabled FROM organization WHERE id = $1`,
+      [orgId],
+    );
+    if (!row?.enabled) throw new AiScansNotEnabled();
+  }
+
   private async activeScans(
     tx: EntityManager,
     orgId: string,
@@ -430,10 +425,7 @@ export class AiScansService {
     return this.find(orgId, projectId, scanId);
   }
 
-  /**
-   * Stops a scan: a queued one ends at once, a running one is asked to stop after its
-   * current model turn, and a waiting one gets the stop step (merge and citation check).
-   */
+  /** Stops a scan by a user, as stopScan does, and audits it. */
   async stop(
     orgId: string,
     projectId: string,
@@ -479,7 +471,7 @@ export class AiScansService {
       { project: { id: projectId } },
       reason,
       user,
-      (scan) => scan.endpoint?.["kind"] === AiScanEndpointKind.ANTHROPIC,
+      (scan) => isHosted(scan.endpoint),
     );
   }
 
@@ -515,8 +507,8 @@ export class AiScansService {
   }
 
   /**
-   * Stops one scan: a queued one ends at once, a running one is asked to stop after its
-   * current model turn, and a waiting one gets the stop step. Null when it already ended.
+   * Stops one scan: a queued one ends at once, a running one is asked to stop after its current
+   * model turn, and a waiting one gets the stop step (merge and citation check). Null when ended.
    */
   private async stopScan(
     scanId: string,
@@ -525,10 +517,18 @@ export class AiScansService {
   ): Promise<"cancelled" | "stopping" | "already" | null> {
     // Each update is guarded by the state it read, so a scan that moves on meanwhile is read again.
     for (let tries = 0; tries < 3; tries++) {
-      const scan = await this.scans.findOneBy({ id: scanId });
+      const scan = await this.scans.findOne({
+        where: { id: scanId },
+        relations: { project: true, organization: true },
+      });
       if (!scan) return null;
       switch (scan.status) {
         case AiScanStatus.QUEUED: {
+          // An answered scan waiting for a slot has findings to wrap up, so it gets the stop step.
+          if (scan.started_on !== null) {
+            if (await this.giveStopStep(scan, by)) return "stopping";
+            break;
+          }
           const res = await this.scans.update(
             { id: scan.id, status: AiScanStatus.QUEUED },
             {
@@ -555,41 +555,56 @@ export class AiScansService {
           break;
         }
         case AiScanStatus.WAITING_FOR_USER: {
-          const seq = scan.step_seq + 1;
-          const res = await this.scans.update(
-            {
-              id: scan.id,
-              status: AiScanStatus.WAITING_FOR_USER,
-              step_seq: scan.step_seq,
-            },
-            {
-              ...by,
-              status: AiScanStatus.RUNNING,
-              step_seq: seq,
-              next_step: { kind: STOP_STEP },
-              stage: STOP_STEP,
-              heartbeat_at: new Date(),
-              step_attempt: 0,
-              requeued_at: null,
-            },
-          );
-          if (!res.affected) break;
-          try {
-            await this.stepPublisher.publish({ scanId: scan.id, seq });
-          } catch (error) {
-            // The service's reaper republishes the step once its heartbeat is stale.
-            this.logger.warn("Could not publish the AI scan stop step", {
-              aiScanId: scan.id,
-              error: error instanceof Error ? error.message : String(error),
-            });
-          }
-          return "stopping";
+          if (await this.giveStopStep(scan, by)) return "stopping";
+          break;
         }
         default:
           return null;
       }
     }
     return null;
+  }
+
+  // Moves a scan not running a step to the stop step, guarded by the state it was read in.
+  private async giveStopStep(
+    scan: AiScan,
+    by: QueryDeepPartialEntity<AiScan>,
+  ): Promise<boolean> {
+    const seq = scan.step_seq + 1;
+    const res = await this.scans.update(
+      { id: scan.id, status: scan.status, step_seq: scan.step_seq },
+      {
+        ...by,
+        status: AiScanStatus.RUNNING,
+        step_seq: seq,
+        next_step: { kind: STOP_STEP },
+        stage: STOP_STEP,
+        heartbeat_at: new Date(),
+        step_attempt: 0,
+        requeued_at: null,
+      },
+    );
+    if (!res.affected) return false;
+    await this.publishStep(scan, seq, "stop");
+    return true;
+  }
+
+  // Publishes a step; when that fails, the service's reaper republishes it once the heartbeat is stale.
+  private async publishStep(
+    scan: AiScan,
+    seq: number,
+    step: string,
+  ): Promise<void> {
+    try {
+      await this.stepPublisher.publish({ scanId: scan.id, seq });
+    } catch (error) {
+      this.logger.warn(`Could not publish the AI scan ${step} step`, {
+        aiScanId: scan.id,
+        projectId: scan.project.id,
+        organizationId: scan.organization.id,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
   }
 
   /** The scan's checkpoints, oldest first. */
@@ -619,7 +634,8 @@ export class AiScansService {
   }
 
   /**
-   * Stores a checkpoint answer and hands the waiting scan the step that applies it.
+   * Stores a checkpoint answer and queues the scan again with the step that applies it; the
+   * service resumes it when its endpoint has room.
    * @throws {InvalidCheckpointDecision} When the decision does not fit the checkpoint's view
    * @throws {CheckpointAlreadyAnswered} When someone answered first
    * @throws {AiScanNotActive} When the scan is no longer waiting
@@ -651,7 +667,7 @@ export class AiScansService {
     if (errors.length > 0) throw new InvalidCheckpointDecision(errors);
 
     // Both updates are guarded, so a second answer or a stop meanwhile changes nothing.
-    const seq = await this.checkpoints.manager.transaction(async (tx) => {
+    const stored = await this.checkpoints.manager.transaction(async (tx) => {
       const answered = await tx.update(
         AiScanCheckpoint,
         { id: cp.id, status: AiScanCheckpointStatus.WAITING },
@@ -677,7 +693,7 @@ export class AiScansService {
           step_seq: scan.step_seq,
         },
         {
-          status: AiScanStatus.RUNNING,
+          status: AiScanStatus.QUEUED,
           step_seq: scan.step_seq + 1,
           next_step: { kind: APPLY_STEP, checkpointId: cp.id },
           stage: APPLY_STEP,
@@ -693,24 +709,14 @@ export class AiScansService {
         `DELETE FROM notification WHERE content_type = $1 AND content->>'checkpoint_id' = $2`,
         [NotificationContentType.AiScanCheckpoint, cp.id],
       );
-      return scan.step_seq + 1;
+      return true;
     });
-    if (seq === null) {
+    if (stored === null) {
       const now = await this.checkpoints.findOneOrFail({
         where: { id: cp.id },
         relations: { answered_by: true },
       });
       throw answeredBy(now);
-    }
-    try {
-      await this.stepPublisher.publish({ scanId, seq });
-    } catch (error) {
-      // The service's reaper republishes the step once its heartbeat is stale.
-      this.logger.warn("Could not publish the AI scan apply step", {
-        aiScanId: scanId,
-        projectId,
-        error: error instanceof Error ? error.message : String(error),
-      });
     }
   }
 
@@ -739,7 +745,7 @@ export class AiScansService {
       contextLength: e.context_length,
       maxConcurrentScans: e.max_concurrent_scans,
     };
-    if (e.kind !== AiScanEndpointKind.ANTHROPIC) return frozen;
+    if (!isHosted(e)) return frozen;
     if (!hostedAllowed) throw new AiScanHostedNotAllowed();
     const consentId = await this.hostedConsent(e);
     if (consentId === null || !e.price_table || !e.max_cost_per_scan_usd) {

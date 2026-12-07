@@ -30,7 +30,6 @@ import {
   AiScanConsentState,
   type AiScanConsentView,
   AiScanEndpointCreateBody,
-  AiScanEndpointKind,
   AiScanEndpointPreflight,
   AiScanEndpointStatus,
   AiScanEndpointTestResult,
@@ -42,6 +41,7 @@ import {
   ANTHROPIC_PRICES,
   AnthropicPrices,
   DEFAULT_MAX_CONCURRENT_SCANS,
+  isHosted,
   isMeasured,
   MIN_CONTEXT_LENGTH,
   type PriceTable,
@@ -192,7 +192,7 @@ export class AiScanEndpointsService {
         // The start dialog says where code goes.
         base_url: e.base_url,
       });
-      if (e.kind === AiScanEndpointKind.ANTHROPIC) {
+      if (isHosted(e)) {
         Object.assign(view, {
           consent_state: consentState(e, consent),
           consent: consent ? consentView(consent) : null,
@@ -205,7 +205,7 @@ export class AiScanEndpointsService {
         max_concurrent_scans: e.max_concurrent_scans,
         created_on: e.created_on,
       });
-      if (e.kind === AiScanEndpointKind.ANTHROPIC) {
+      if (isHosted(e)) {
         Object.assign(view, {
           api_key_last4: e.key_last4,
           price_table: e.price_table,
@@ -234,9 +234,7 @@ export class AiScanEndpointsService {
     });
     const consents = await latestConsents(
       this.consents,
-      rows
-        .filter((e) => e.kind === AiScanEndpointKind.ANTHROPIC)
-        .map((e) => e.id),
+      rows.filter((e) => isHosted(e)).map((e) => e.id),
     );
     return rows.map((e) =>
       AiScanEndpointsService.view(e, role, consents.get(e.id)),
@@ -249,7 +247,7 @@ export class AiScanEndpointsService {
     user: AuthenticatedUser,
   ): Promise<string> {
     await this.role(orgId, user, MemberRole.ADMIN);
-    const hosted = body.kind === AiScanEndpointKind.ANTHROPIC;
+    const hosted = isHosted(body);
     const model = body.model ?? ANTHROPIC_DEFAULT_MODEL;
     const baseUrl = body.base_url ?? ANTHROPIC_BASE_URL;
     await AiScanEndpointsService.assertAddressAllowed(baseUrl);
@@ -291,6 +289,7 @@ export class AiScanEndpointsService {
       user.userId,
     );
     if (hosted) await this.auditConsentGiven(orgId, saved, user);
+    await this.check(orgId, saved);
     return saved.id;
   }
 
@@ -317,7 +316,7 @@ export class AiScanEndpointsService {
       Object.assign(endpoint, { [field]: value });
       changed.push(field);
     }
-    if (endpoint.kind === AiScanEndpointKind.ANTHROPIC) {
+    if (isHosted(endpoint)) {
       // A new model without a given table takes its shipped prices.
       const prices =
         body.price_table ??
@@ -341,22 +340,21 @@ export class AiScanEndpointsService {
         context_length: endpoint.context_length ?? MIN_CONTEXT_LENGTH,
       });
     }
-    const keyChanged =
-      body.api_key !== undefined &&
-      endpoint.kind === AiScanEndpointKind.ANTHROPIC;
+    const keyChanged = body.api_key !== undefined && isHosted(endpoint);
     if (keyChanged) sealKey(endpoint, body.api_key!);
     if (
-      endpoint.kind === AiScanEndpointKind.ANTHROPIC &&
+      isHosted(endpoint) &&
       (!endpoint.key_ciphertext || endpoint.max_cost_per_scan_usd === null)
     ) {
       throw new AiScanEndpointIncomplete();
     }
     const needsConsent =
-      endpoint.kind === AiScanEndpointKind.ANTHROPIC &&
-      CONSENTED_FIELDS.some((f) => changed.includes(f));
+      isHosted(endpoint) && CONSENTED_FIELDS.some((f) => changed.includes(f));
     if (needsConsent) checkConsent(body.consent);
     if (changed.length === 0 && !keyChanged) return;
-    if (keyChanged || CHECKED_FIELDS.some((f) => changed.includes(f))) {
+    const recheck =
+      keyChanged || CHECKED_FIELDS.some((f) => changed.includes(f));
+    if (recheck) {
       endpoint.status = AiScanEndpointStatus.UNCHECKED;
       endpoint.status_error = null;
       endpoint.checked_at = null;
@@ -382,6 +380,38 @@ export class AiScanEndpointsService {
       );
     }
     if (needsConsent) await this.auditConsentGiven(orgId, endpoint, user);
+    if (recheck) await this.check(orgId, endpoint);
+  }
+
+  // Runs the preflight on a saved endpoint and stores ok or failing; unchecked if it cannot run.
+  private async check(orgId: string, e: AiScanEndpoint): Promise<void> {
+    let result: AiScanEndpointPreflight;
+    try {
+      result = await this.preflight(e);
+    } catch (error) {
+      this.logger.warn("Could not check the AI scan endpoint", {
+        organizationId: orgId,
+        endpointId: e.id,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return;
+    }
+    await this.storeResult(e.id, result);
+  }
+
+  private async storeResult(
+    id: string,
+    result: AiScanEndpointPreflight,
+  ): Promise<Date> {
+    const checkedAt = new Date();
+    await this.endpoints.update(id, {
+      status: result.ok
+        ? AiScanEndpointStatus.OK
+        : AiScanEndpointStatus.FAILING,
+      status_error: result.error?.slice(0, 500) ?? null,
+      checked_at: checkedAt,
+    });
+    return checkedAt;
   }
 
   // Writes a consent to where the endpoint now sends code, under the current text.
@@ -446,7 +476,7 @@ export class AiScanEndpointsService {
     user: AuthenticatedUser,
   ): Promise<AiScanEndpointPreflight> {
     await this.role(orgId, user, MemberRole.ADMIN);
-    if (body.kind !== AiScanEndpointKind.ANTHROPIC) {
+    if (!isHosted(body)) {
       return preflightOllama({
         base_url: body.base_url!,
         model: body.model!,
@@ -549,7 +579,7 @@ export class AiScanEndpointsService {
   ): Promise<AiScanEndpoint> {
     const endpoint = await this.find(orgId, id);
     // Local endpoints need no consent.
-    if (endpoint.kind !== AiScanEndpointKind.ANTHROPIC) {
+    if (!isHosted(endpoint)) {
       throw new EntityNotFound();
     }
     return endpoint;
@@ -576,14 +606,7 @@ export class AiScanEndpointsService {
     await this.role(orgId, user, MemberRole.ADMIN);
     const endpoint = await this.find(orgId, id);
     const result = await this.preflight(endpoint);
-    const checkedAt = new Date();
-    await this.endpoints.update(id, {
-      status: result.ok
-        ? AiScanEndpointStatus.OK
-        : AiScanEndpointStatus.FAILING,
-      status_error: result.error?.slice(0, 500) ?? null,
-      checked_at: checkedAt,
-    });
+    const checkedAt = await this.storeResult(id, result);
     this.logger.log("AI scan endpoint tested", {
       organizationId: orgId,
       endpointId: id,
@@ -593,7 +616,7 @@ export class AiScanEndpointsService {
   }
 
   private preflight(e: AiScanEndpoint): Promise<AiScanEndpointPreflight> {
-    if (e.kind === AiScanEndpointKind.ANTHROPIC) {
+    if (isHosted(e)) {
       return preflightAnthropic({
         base_url: e.base_url,
         model: e.model,

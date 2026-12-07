@@ -88,7 +88,11 @@ describe("Getting the starter's attention at a checkpoint (integration)", () => 
       `${base}/${scanId}/checkpoints/${checkpointId}/answer`,
       user.accessToken,
       {
-        decision: { kind: "triage", accept: ["H1"] },
+        decision: {
+          kind: "triage",
+          accept: ["H1"],
+          marks: { H1: "suggested" },
+        },
         decision_ms: 1000,
         why_count: 0,
       },
