@@ -8,7 +8,9 @@
           "end_line": 8,
           "file": "src/routes/admin.ts",
           "flag": null,
-          "lines": ["adminRouter.post(\"/reset\", async (_req, res) =\u003e {"],
+          "lines": [
+            "adminRouter.post(\"/reset\", async (_req, res) =\u003e {"
+          ],
           "start_line": 8
         }
       ],
@@ -64,7 +66,7 @@
         }
       ],
       "verifier": {
-        "probe": "P10",
+        "probe": "P15",
         "reason": "The path from the request to the sink has no check.",
         "summary": "Request input reaches the sink unchecked."
       }
@@ -88,7 +90,9 @@
           "end_line": 9,
           "file": "src/routes/admin.ts",
           "flag": "quoted lines not found",
-          "lines": ["await db.query(\"DROP TABLE users\");"],
+          "lines": [
+            "await db.query(\"DROP TABLE users\");"
+          ],
           "start_line": 9
         }
       ],
@@ -103,7 +107,7 @@
         }
       ],
       "verifier": {
-        "probe": "P11",
+        "probe": "P16",
         "reason": "The path from the request to the sink has no check.",
         "summary": "Request input reaches the sink unchecked."
       }
@@ -127,7 +131,9 @@
           "end_line": 10,
           "file": "src/routes/files.ts",
           "flag": null,
-          "lines": ["const file = path.join(\"/srv/files\", req.params.name);"],
+          "lines": [
+            "const file = path.join(\"/srv/files\", req.params.name);"
+          ],
           "start_line": 10
         }
       ],
@@ -142,7 +148,7 @@
         }
       ],
       "verifier": {
-        "probe": "P13",
+        "probe": "P23",
         "reason": "The path from the request to the sink has no check.",
         "summary": "Request input reaches the sink unchecked."
       }
@@ -166,7 +172,9 @@
           "end_line": 11,
           "file": "src/routes/files.ts",
           "flag": null,
-          "lines": ["res.send(await readFile(file, \"utf8\"));"],
+          "lines": [
+            "res.send(await readFile(file, \"utf8\"));"
+          ],
           "start_line": 11
         }
       ],
@@ -206,7 +214,9 @@
           "end_line": 5,
           "file": "src/lib/auth.ts",
           "flag": null,
-          "lines": ["if (!token || !token.startsWith(\"Bearer \")) {"],
+          "lines": [
+            "if (!token || !token.startsWith(\"Bearer \")) {"
+          ],
           "start_line": 5
         }
       ],
@@ -221,7 +231,7 @@
         }
       ],
       "verifier": {
-        "probe": "P15",
+        "probe": "P30",
         "reason": "No route reads the token, so accepting any bearer string grants nothing beyond the prefix check.",
         "summary": "The fixture checks tokens nowhere else, but no route trusts the token's content."
       }
