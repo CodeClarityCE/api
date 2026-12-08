@@ -52,7 +52,7 @@ import {
 import { AiScanEndpointConsent } from "./ai-scan-endpoint-consent.entity";
 import { consentState, latestConsents } from "./ai-scan-endpoint-consents";
 import { AiScanFinding } from "./ai-scan-finding.entity";
-import { hiddenBehind } from "./ai-scan-finding-view";
+import { countsAsFound } from "./ai-scan-finding-view";
 import {
   AiScanHypothesis,
   AiScanHypothesisView,
@@ -194,7 +194,7 @@ export class AiScansService {
     });
     for (const f of findings) {
       const count = counts.get(f.scan.id)!;
-      if (hiddenBehind(f).length === 0) count.listed += 1;
+      if (countsAsFound(f)) count.listed += 1;
       if (f.is_new === true) count.fresh += 1;
     }
     return counts;

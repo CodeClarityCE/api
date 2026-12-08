@@ -140,17 +140,17 @@ describe("AI scan finding rows written by the service (integration)", () => {
     base = `/org/${admin.organization.id}/projects/${projectId}/ai_scans`;
   });
 
-  it("lists the verifier-accepted findings with their flags and merges", async () => {
+  it("lists the findings with their verdicts, flags and merges", async () => {
     const scan = await seed(new Date(), true);
 
     const data = (await get(`/${scan.id}/findings`)).json().data;
 
-    expect(keys(data.findings)).toEqual(["F1", "F2", "F3", "F4"]);
-    expect(data.hidden).toEqual({ refuted_unverified: 1, reviewed: 1 });
+    expect(keys(data.findings)).toEqual(["F1", "F2", "F3", "F4", "F6"]);
     expect(data.findings[2]).toMatchObject({
       key: "F3",
       verdict: "accepted",
       unverified: false,
+      verifier_summary: "Request input reaches the sink unchecked.",
       review_state: "confirmed",
       cwe: "CWE-89",
       owasp: "A03: Injection",
@@ -158,16 +158,12 @@ describe("AI scan finding rows written by the service (integration)", () => {
       overlap: [],
     });
     expect(data.findings[3]).toMatchObject({ key: "F4", also: ["F5"] });
-    const all = (
-      await get(`/${scan.id}/findings?show_refuted=true&show_reviewed=true`)
-    ).json().data;
-    expect(all.findings.find((f: { key: string }) => f.key === "F6")).toEqual(
-      expect.objectContaining({
-        verdict: "refuted",
-        unverified: false,
-        review_state: "false_positive",
-      }),
-    );
+    expect(data.findings[4]).toMatchObject({
+      key: "F6",
+      verdict: "refuted",
+      unverified: false,
+      review_state: "false_positive",
+    });
   });
 
   it("shows a finding's explanation, path, citations, verifier and pass", async () => {
@@ -216,9 +212,7 @@ describe("AI scan finding rows written by the service (integration)", () => {
 
     await testHelper.getApp().get(AiScanSweep).sweep();
 
-    const all = (
-      await get(`/${later.id}/findings?show_refuted=true&show_reviewed=true`)
-    ).json().data;
+    const all = (await get(`/${later.id}/findings`)).json().data;
     expect(
       all.findings.map(
         (f: { key: string; review_state: string; is_new: boolean }) => [

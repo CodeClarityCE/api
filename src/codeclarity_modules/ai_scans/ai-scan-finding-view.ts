@@ -41,6 +41,7 @@ export interface FindingRow {
   line: number | null;
   verdict: string | null;
   unverified: boolean;
+  verifier_summary: string | null;
   citation_flags: string[];
   overlap: { key: string; by: "rule" | "model" }[];
   review_state: AiScanFindingReviewState;
@@ -124,6 +125,7 @@ export function toRow(
     line: finding.line,
     verdict: isUnverified(finding) ? null : finding.verdict,
     unverified: isUnverified(finding),
+    verifier_summary: detail.verifier?.summary ?? null,
     citation_flags: detail.citations.flatMap((c, i) =>
       c.flag ? [`Citation ${i + 1}: ${c.flag}`] : [],
     ),
@@ -135,23 +137,11 @@ export function toRow(
   };
 }
 
-const SHOWN_STATES = new Set<string>([
-  AiScanFindingReviewState.UNREVIEWED,
-  AiScanFindingReviewState.CONFIRMED,
-]);
-
-export type ListToggle = "reviewed" | "refuted_unverified";
-
-/** The list toggles a finding is behind; none when the default list shows it. */
-export function hiddenBehind(finding: AiScanFinding): ListToggle[] {
-  const toggles: ListToggle[] = [];
-  if (!SHOWN_STATES.has(finding.review_state)) toggles.push("reviewed");
-  // A person's Confirmed counts as found even when the verifier refuted it.
-  if (
-    finding.verdict !== "accepted" &&
-    finding.review_state !== AiScanFindingReviewState.CONFIRMED
-  ) {
-    toggles.push("refuted_unverified");
-  }
-  return toggles;
+/** A finding in the scan's count: not dismissed, and accepted by the verifier or confirmed by a person. */
+export function countsAsFound(finding: AiScanFinding): boolean {
+  if (finding.review_state === AiScanFindingReviewState.CONFIRMED) return true;
+  return (
+    finding.verdict === "accepted" &&
+    finding.review_state === AiScanFindingReviewState.UNREVIEWED
+  );
 }

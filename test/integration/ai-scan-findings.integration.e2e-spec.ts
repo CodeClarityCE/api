@@ -163,7 +163,7 @@ describe("AI scan findings (integration)", () => {
   });
 
   describe("finding list", () => {
-    it("lists verifier-accepted findings and counts what the toggles hide", async () => {
+    it("lists every finding with its verdict, merged ones under their root", async () => {
       const { scan } = await seedScan([
         { key: "F1" },
         { key: "F2", verdict: "refuted" },
@@ -175,7 +175,11 @@ describe("AI scan findings (integration)", () => {
 
       expect(res.statusCode).toBe(200);
       const data = res.json().data;
-      expect(data.findings.map((f: { key: string }) => f.key)).toEqual(["F1"]);
+      expect(data.findings.map((f: { key: string }) => f.key)).toEqual([
+        "F1",
+        "F2",
+        "F3",
+      ]);
       expect(data.findings[0]).toMatchObject({
         key: "F1",
         also: ["F4"],
@@ -193,28 +197,14 @@ describe("AI scan findings (integration)", () => {
         citation_flags: [],
         review_state: "unreviewed",
       });
-      expect(data.hidden).toEqual({ refuted_unverified: 2, reviewed: 0 });
-    });
-
-    it("shows refuted and unverified findings when asked", async () => {
-      const { scan } = await seedScan([
-        { key: "F1" },
-        { key: "F2", verdict: "refuted" },
-        { key: "F3", verdict: null },
-      ]);
-
-      const res = await request(
-        "GET",
-        `/${scan.id}/findings?show_refuted=true`,
-      );
-
-      const findings = res.json().data.findings;
-      expect(findings.map((f: { key: string }) => f.key)).toEqual([
-        "F1",
-        "F2",
-        "F3",
-      ]);
-      expect(findings[2]).toMatchObject({ verdict: null, unverified: true });
+      expect(data.findings[1]).toMatchObject({
+        verdict: "refuted",
+        unverified: false,
+      });
+      expect(data.findings[2]).toMatchObject({
+        verdict: null,
+        unverified: true,
+      });
     });
 
     it("names a flagged citation", async () => {
@@ -344,7 +334,7 @@ describe("AI scan findings (integration)", () => {
       expect(history.json().data).toHaveLength(1);
     });
 
-    it("needs a statement for a false positive and then hides it", async () => {
+    it("needs a statement for a false positive and keeps it listed", async () => {
       const { scan } = await seedScan([{ key: "F1" }, { key: "F2" }]);
 
       const bare = await review(scan.id, "F1", { state: "false_positive" });
@@ -356,14 +346,14 @@ describe("AI scan findings (integration)", () => {
       });
       expect(res.statusCode).toBe(201);
       const list = (await request("GET", `/${scan.id}/findings`)).json().data;
-      expect(list.findings.map((f: { key: string }) => f.key)).toEqual(["F2"]);
-      expect(list.hidden.reviewed).toBe(1);
-      const all = (
-        await request("GET", `/${scan.id}/findings?show_reviewed=true`)
-      ).json().data;
-      expect(all.findings.map((f: { key: string }) => f.key)).toEqual([
-        "F1",
-        "F2",
+      expect(
+        list.findings.map((f: { key: string; review_state: string }) => [
+          f.key,
+          f.review_state,
+        ]),
+      ).toEqual([
+        ["F1", "false_positive"],
+        ["F2", "unreviewed"],
       ]);
     });
 
@@ -445,7 +435,6 @@ describe("AI scan findings (integration)", () => {
     });
 
     const day = 86_400_000;
-    const keys = (findings: { key: string }[]) => findings.map((f) => f.key);
 
     it("carries an earlier review over to the same finding in a later scan", async () => {
       const earlierOn = new Date(Date.now() - 7 * day);
@@ -467,9 +456,8 @@ describe("AI scan findings (integration)", () => {
 
       await sweep();
 
-      const all = (
-        await request("GET", `/${later.scan.id}/findings?show_reviewed=true`)
-      ).json().data;
+      const all = (await request("GET", `/${later.scan.id}/findings`)).json()
+        .data;
       expect(all.findings[0]).toMatchObject({
         key: "F1",
         review_state: "false_positive",
@@ -483,7 +471,6 @@ describe("AI scan findings (integration)", () => {
         is_new: true,
         review_state: "unreviewed",
       });
-      expect(all.new_count).toBe(1);
       const page = (
         await request("GET", `/${later.scan.id}/findings/F1`)
       ).json().data;
@@ -492,10 +479,6 @@ describe("AI scan findings (integration)", () => {
         state: "false_positive",
         note: "Name is validated upstream",
       });
-      const onlyNew = (
-        await request("GET", `/${later.scan.id}/findings?new_only=true`)
-      ).json().data;
-      expect(keys(onlyNew.findings)).toEqual(["F2"]);
     });
 
     it("marks a finding new when its earlier sink lines are gone", async () => {

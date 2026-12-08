@@ -1,5 +1,5 @@
-import { Body, Controller, Get, Param, Post, Query, Res } from "@nestjs/common";
-import { ApiOperation, ApiProduces, ApiQuery, ApiTags } from "@nestjs/swagger";
+import { Body, Controller, Get, Param, Post, Res } from "@nestjs/common";
+import { ApiOperation, ApiProduces, ApiTags } from "@nestjs/swagger";
 import type { FastifyReply } from "fastify";
 
 import { AuthenticatedUser } from "src/base_modules/auth/auth.types";
@@ -27,8 +27,6 @@ import {
 } from "./ai-scans.errors";
 import { AiScanFindingReviewBody } from "./ai-scans.types";
 
-const on = (value: string | undefined): boolean => value === "true";
-
 @ApiAuthentication()
 @ApiTags("AI scans")
 @ApiErrorDecorator({ statusCode: 401, errors: [NotAuthenticated] })
@@ -43,33 +41,17 @@ export class AiScanFindingsController {
 
   @ApiOperation({
     description:
-      "The scan's findings: verifier-accepted ones that are unreviewed or confirmed, plus what the toggles ask for (preview).",
+      "Every finding of the scan, with the verifier's verdict and the review state (preview).",
   })
-  @ApiQuery({ name: "show_refuted", required: false, type: Boolean })
-  @ApiQuery({ name: "show_reviewed", required: false, type: Boolean })
-  @ApiQuery({ name: "new_only", required: false, type: Boolean })
   @Get("findings")
   async list(
     @AuthUser() user: AuthenticatedUser,
     @Param("org_id") orgId: string,
     @Param("project_id") projectId: string,
     @Param("ai_scan_id") scanId: string,
-    @Query("show_refuted") showRefuted?: string,
-    @Query("show_reviewed") showReviewed?: string,
-    @Query("new_only") newOnly?: string,
   ): Promise<TypedResponse<FindingList>> {
     return {
-      data: await this.service.list(
-        orgId,
-        projectId,
-        scanId,
-        {
-          showRefuted: on(showRefuted),
-          showReviewed: on(showReviewed),
-          newOnly: on(newOnly),
-        },
-        user,
-      ),
+      data: await this.service.list(orgId, projectId, scanId, user),
     };
   }
 

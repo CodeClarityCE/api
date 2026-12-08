@@ -17,7 +17,7 @@ import { AiScan } from "./ai-scan.entity";
 import { isSameFinding, type MatchableFinding } from "./ai-scan-carry-over";
 import { AiScanFinding } from "./ai-scan-finding.entity";
 import { AiScanFindingReview } from "./ai-scan-finding-review.entity";
-import { hiddenBehind, parseDetail } from "./ai-scan-finding-view";
+import { countsAsFound, parseDetail } from "./ai-scan-finding-view";
 import {
   AiScanFindingReviewSource,
   AiScanFindingReviewState,
@@ -131,7 +131,7 @@ export class AiScanSweep
         findings_matched_on: new Date(),
       });
       if (scan.created_by) {
-        const shown = roots.filter((f) => hiddenBehind(f).length === 0).length;
+        const shown = roots.filter((f) => countsAsFound(f)).length;
         await this.notifyFinished(manager, scan, shown);
       }
       this.logger.log("Matched AI scan findings", {

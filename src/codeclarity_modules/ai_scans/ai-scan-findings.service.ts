@@ -14,8 +14,6 @@ import {
   type FindingCitation,
   type FindingRow,
   type FindingStep,
-  hiddenBehind,
-  type ListToggle,
   parseDetail,
   toRow,
 } from "./ai-scan-finding-view";
@@ -30,12 +28,6 @@ import {
   AiScanFindingReviewSource,
   AiScanFindingReviewState,
 } from "./ai-scans.types";
-
-export interface FindingListOptions {
-  showRefuted: boolean;
-  showReviewed: boolean;
-  newOnly: boolean;
-}
 
 export interface FindingReviewView {
   id: string;
@@ -64,8 +56,6 @@ export interface FindingPage extends FindingRow {
 
 export interface FindingList {
   findings: FindingRow[];
-  hidden: Record<ListToggle, number>;
-  new_count: number;
 }
 
 // Orders F2 before F10.
@@ -122,38 +112,20 @@ export class AiScanFindingsService {
     );
   }
 
-  /** The scan's findings as the Findings tab lists them, with what each toggle would add. */
+  /** Every finding of the scan, with the keys merged into each. */
   async list(
     orgId: string,
     projectId: string,
     scanId: string,
-    options: FindingListOptions,
     user: AuthenticatedUser,
   ): Promise<FindingList> {
     await this.scansService.get(orgId, projectId, scanId, user);
     const { roots, members } = await this.scanFindings(scanId);
-    const hidden: Record<ListToggle, number> = {
-      reviewed: 0,
-      refuted_unverified: 0,
-    };
-    const shown: AiScanFinding[] = [];
-    for (const finding of roots) {
-      const toggles = hiddenBehind(finding);
-      for (const toggle of toggles) hidden[toggle] += 1;
-      const visible = toggles.every((t) =>
-        t === "reviewed" ? options.showReviewed : options.showRefuted,
-      );
-      if (visible && (!options.newOnly || finding.is_new === true)) {
-        shown.push(finding);
-      }
-    }
-    const carried = await this.carriedFrom(shown.map((f) => f.id));
+    const carried = await this.carriedFrom(roots.map((f) => f.id));
     return {
-      findings: shown.map((f) =>
+      findings: roots.map((f) =>
         toRow(f, members.get(f.id) ?? [], carried.get(f.id) ?? null),
       ),
-      hidden,
-      new_count: roots.filter((f) => f.is_new === true).length,
     };
   }
 
