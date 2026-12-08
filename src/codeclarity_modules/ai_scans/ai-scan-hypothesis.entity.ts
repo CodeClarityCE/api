@@ -111,6 +111,15 @@ export class AiScanHypothesisView {
   status!: string;
 
   @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      "Why it is suspected; only for a hypothesis chosen for investigation.",
+  })
+  @Expose()
+  reason!: string | null;
+
+  @ApiProperty({
     type: Number,
     nullable: true,
     description: "Its place among the hypotheses still to start, from 1.",

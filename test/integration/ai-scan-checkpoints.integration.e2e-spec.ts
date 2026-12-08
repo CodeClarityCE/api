@@ -212,7 +212,13 @@ describe("AI scan checkpoints (integration)", () => {
       H2: { detail: { confidence: "high", reason: "not for this list" } },
       H3: {
         status: "picked",
-        detail: { confidence: "high", queue: 2, passes: 0, stop: "" },
+        detail: {
+          confidence: "high",
+          queue: 2,
+          passes: 0,
+          stop: "",
+          reason: "No guard",
+        },
       },
       H4: {
         status: "stopped",
@@ -237,6 +243,7 @@ describe("AI scan checkpoints (integration)", () => {
       focus: "authentication",
       status: "proposed",
       slice: { key: "S1", title: "HTTP server" },
+      reason: null,
       queue: null,
       passes: 0,
       stop: null,
@@ -258,6 +265,7 @@ describe("AI scan checkpoints (integration)", () => {
         severity: "high",
         confidence: "high",
         status: "picked",
+        reason: "No guard",
         queue: 2,
       },
       {

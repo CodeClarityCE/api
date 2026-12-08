@@ -135,6 +135,9 @@ function costOf(scan: AiScan): {
   return { cost_usd: scan.cost_usd ?? 0, cost_cap_usd: cap };
 }
 
+// Hypothesis statuses once triage chose it: waiting, being investigated, ended.
+const CHOSEN_HYPOTHESIS = ["picked", "iterating", "stopped"];
+
 // A user as the Live tab names them; null when there is none.
 function personOf(
   user: User | null | undefined,
@@ -671,6 +674,11 @@ export class AiScansService {
           ? (h.detail["confidence"] as string)
           : null,
         status: h.status,
+        // Long text, so only the few chosen ones carry it.
+        reason:
+          CHOSEN_HYPOTHESIS.includes(h.status) && h.detail?.["reason"]
+            ? (h.detail["reason"] as string)
+            : null,
         // 0 when it is not waiting for its turn.
         queue: Number(h.detail?.["queue"] ?? 0) || null,
         passes: Number(h.detail?.["passes"] ?? 0),
