@@ -1,6 +1,7 @@
 import { ApiProperty } from "@nestjs/swagger";
 import { Expose } from "class-transformer";
 import {
+  IsBoolean,
   IsDateString,
   IsEnum,
   IsInt,
@@ -85,8 +86,13 @@ export class AiScanEarlierRun {
 export class AiScanCheckpointAnswerBody {
   @ApiProperty({
     description:
-      "The checkpoint decision: kind, the kind's fields, guidance and the required marks, suggested or typed: one per decided item id, per added entry (add:<i>), per note (guidance:<i>) and for a redirect.",
-    example: { kind: "iteration", action: "stop", marks: { H1: "suggested" } },
+      "The checkpoint decision: kind, the kind's fields, guidance and the required marks, suggested or typed: one per decided item id, per added entry (add:<i>) and per note (guidance:<i>).",
+    example: {
+      kind: "triage",
+      exact: true,
+      accept: ["H1"],
+      marks: { H1: "suggested" },
+    },
   })
   @IsObject()
   decision!: Record<string, unknown>;
@@ -102,6 +108,15 @@ export class AiScanCheckpointAnswerBody {
   @Min(0)
   @Max(10_000)
   why_count!: number;
+}
+
+export class AiScanHypothesisSkipBody {
+  @ApiProperty({
+    description:
+      "true skips it; false takes a skip back before it takes effect.",
+  })
+  @IsBoolean()
+  skipped!: boolean;
 }
 
 /** A person's call on an AI scan finding; the frontend's ai-scan.entity.ts copies it. */

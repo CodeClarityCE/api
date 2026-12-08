@@ -70,20 +70,17 @@ describe("checkDecision", () => {
     ).toEqual(["exact must be true or false"]);
   });
 
-  it("checks an iteration redirect", () => {
+  it("checks an iteration action", () => {
     const view = { ...recon, kind: "iteration", hypothesis: "H1" };
-    expect(
-      checkDecision(view, {
-        kind: "iteration",
-        action: "redirect",
-        redirect: { sliceId: "S2", attackFocus: "ssrf", reason: "" },
-        marks: { H1: "typed", redirect: "typed" },
-      }),
-    ).toEqual([
-      "unknown slice S2",
-      "attack focus ssrf is not in the catalog",
-      "redirect needs a reason",
-    ]);
+    for (const action of ["continue", "stop", "stop-all"]) {
+      expect(
+        checkDecision(view, {
+          kind: "iteration",
+          action,
+          marks: { H1: "typed" },
+        }),
+      ).toEqual([]);
+    }
     expect(
       checkDecision(view, {
         kind: "iteration",
@@ -119,11 +116,10 @@ describe("checkDecision", () => {
     expect(
       checkDecision(view, {
         kind: "iteration",
-        action: "redirect",
-        redirect: { attackFocus: "xss", reason: "Try the form" },
+        action: "continue",
         guidance: [{ target: { kind: "slice", id: "S1" }, text: "auth" }],
         marks: { H1: "suggested" },
       }),
-    ).toEqual(["missing mark for guidance:0", "missing mark for redirect"]);
+    ).toEqual(["missing mark for guidance:0"]);
   });
 });

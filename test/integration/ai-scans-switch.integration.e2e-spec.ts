@@ -464,6 +464,13 @@ describe("AI scans switch, roles and visibility (integration)", () => {
         other.accessToken,
       );
       expect(stop.statusCode).toBe(404);
+      const skip = await testHelper.makeAuthenticatedRequest(
+        "PUT",
+        `${otherBase}/${id}/hypotheses/H1/skip`,
+        other.accessToken,
+        { skipped: true },
+      );
+      expect(skip.statusCode).toBe(404);
       expect((await scans().findOneByOrFail({ id })).status).toBe("queued");
     });
   });

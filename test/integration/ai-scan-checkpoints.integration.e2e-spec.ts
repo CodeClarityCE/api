@@ -58,6 +58,55 @@ describe("AI scan checkpoints (integration)", () => {
       body,
     );
 
+  const skip = (key: string, skipped: unknown, token = moderator.accessToken) =>
+    testHelper.makeAuthenticatedRequest(
+      "PUT",
+      `${base}/${scanId}/hypotheses/${key}/skip`,
+      token,
+      { skipped },
+    );
+  const hypotheses = () =>
+    testHelper.getDataSource().getRepository(AiScanHypothesis);
+  const skipOf = async (key: string) => {
+    const h = await hypotheses().findOneOrFail({
+      where: { scan: { id: scanId }, key },
+      relations: { skipped_by: true },
+    });
+    return { on: h.skipped_on, by: h.skipped_by?.id ?? null };
+  };
+  // Hypotheses of one slice as the service writes them, by key.
+  const saveHypotheses = async (rows: Record<string, object>) => {
+    const slice = await testHelper
+      .getDataSource()
+      .getRepository(AiScanSlice)
+      .save({
+        scan: { id: scanId },
+        key: "S1",
+        kind: "edge",
+        title: "HTTP server",
+        kept: true,
+        source: "recon",
+        created_on: new Date(),
+      } as unknown as AiScanSlice);
+    await hypotheses().save(
+      Object.entries(rows).map(
+        ([key, rest]) =>
+          ({
+            scan: { id: scanId },
+            slice: { id: slice.id },
+            key,
+            focus: "authentication",
+            summary: `Summary of ${key}`,
+            severity: "high",
+            likelihood: 0.8,
+            status: "proposed",
+            created_on: new Date(),
+            ...rest,
+          }) as unknown as AiScanHypothesis,
+      ),
+    );
+  };
+
   beforeAll(async () => {
     await testHelper.setupTestApp();
   });
@@ -158,36 +207,25 @@ describe("AI scan checkpoints (integration)", () => {
   });
 
   it("lists the hypotheses so far for members, in number order", async () => {
-    const db = testHelper.getDataSource();
-    const slice = await db.getRepository(AiScanSlice).save({
-      scan: { id: scanId },
-      key: "S1",
-      kind: "edge",
-      title: "HTTP server",
-      kept: true,
-      source: "recon",
-      created_on: new Date(),
-    } as unknown as AiScanSlice);
-    const hypothesis = (key: string, rest: object = {}) =>
-      ({
-        scan: { id: scanId },
-        slice: { id: slice.id },
-        key,
-        focus: "authentication",
-        summary: `Summary of ${key}`,
-        severity: "high",
-        likelihood: 0.8,
-        status: "proposed",
-        detail: { confidence: "high", reason: "not for this list" },
-        created_on: new Date(),
-        ...rest,
-      }) as unknown as AiScanHypothesis;
-    await db
-      .getRepository(AiScanHypothesis)
-      .save([
-        hypothesis("H10", { severity: null, detail: { confidence: "" } }),
-        hypothesis("H2"),
-      ]);
+    await saveHypotheses({
+      H10: { severity: null, detail: { confidence: "" } },
+      H2: { detail: { confidence: "high", reason: "not for this list" } },
+      H3: {
+        status: "picked",
+        detail: { confidence: "high", queue: 2, passes: 0, stop: "" },
+      },
+      H4: {
+        status: "stopped",
+        detail: {
+          confidence: "high",
+          queue: 0,
+          passes: 3,
+          stop: "user-skipped",
+        },
+        skipped_on: new Date("2026-12-08T09:00:00Z"),
+        skipped_by: { id: moderator.user.id },
+      },
+    });
 
     const res = await testHelper.makeAuthenticatedRequest(
       "GET",
@@ -199,6 +237,11 @@ describe("AI scan checkpoints (integration)", () => {
       focus: "authentication",
       status: "proposed",
       slice: { key: "S1", title: "HTTP server" },
+      queue: null,
+      passes: 0,
+      stop: null,
+      skipped_on: null,
+      skipped_by: null,
     };
     expect(res.json().data).toEqual([
       {
@@ -210,12 +253,78 @@ describe("AI scan checkpoints (integration)", () => {
       },
       {
         ...shared,
+        key: "H3",
+        summary: "Summary of H3",
+        severity: "high",
+        confidence: "high",
+        status: "picked",
+        queue: 2,
+      },
+      {
+        ...shared,
+        key: "H4",
+        summary: "Summary of H4",
+        severity: "high",
+        confidence: "high",
+        status: "stopped",
+        passes: 3,
+        stop: "user-skipped",
+        skipped_on: "2026-12-08T09:00:00.000Z",
+        skipped_by: { id: moderator.user.id, name: "Mo Derator" },
+      },
+      {
+        ...shared,
         key: "H10",
         summary: "Summary of H10",
         severity: null,
         confidence: null,
       },
     ]);
+  });
+
+  it("skips a queued or running hypothesis and takes it back", async () => {
+    await saveHypotheses({
+      H1: { status: "iterating" },
+      H2: { status: "picked" },
+    });
+    await scans().update(scanId, { status: AiScanStatus.RUNNING });
+    for (const key of ["H1", "H2"]) {
+      expect((await skip(key, true)).statusCode).toBe(200);
+      const first = await skipOf(key);
+      expect(first).toEqual({ on: expect.any(Date), by: moderator.user.id });
+      // Asking again keeps the first time.
+      expect((await skip(key, true)).statusCode).toBe(200);
+      expect(await skipOf(key)).toEqual(first);
+      expect((await skip(key, false)).statusCode).toBe(200);
+      expect(await skipOf(key)).toEqual({ on: null, by: null });
+    }
+  });
+
+  it("refuses a skip that cannot take effect, or from someone who may not", async () => {
+    await saveHypotheses({
+      H1: { status: "picked" },
+      H2: { status: "stopped" },
+      H3: { status: "not-picked" },
+      H4: { status: "stopped", skipped_on: new Date() },
+    });
+    await scans().update(scanId, { status: AiScanStatus.RUNNING });
+    expect((await skip("H1", true, member.accessToken)).statusCode).toBe(403);
+    expect((await skip("H1", "yes")).statusCode).toBe(400);
+    expect((await skip("H9", true)).statusCode).toBe(404);
+    for (const [key, skipped] of [
+      ["H2", true],
+      ["H3", true],
+      ["H4", false],
+    ] as const) {
+      const res = await skip(key, skipped);
+      expect(res.statusCode).toBe(409);
+      expect(res.json().error_code).toBe("AiScanHypothesisNotQueued");
+    }
+    await scans().update(scanId, { status: AiScanStatus.STOPPED });
+    const ended = await skip("H1", true);
+    expect(ended.statusCode).toBe(409);
+    expect(ended.json().error_code).toBe("AiScanNotActive");
+    expect(await skipOf("H1")).toEqual({ on: null, by: null });
   });
 
   it("lists who answered each checkpoint, and nobody for the service's own answers", async () => {

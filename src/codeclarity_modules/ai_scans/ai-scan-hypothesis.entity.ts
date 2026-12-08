@@ -9,7 +9,10 @@ import {
   Unique,
 } from "typeorm";
 
+import type { User } from "src/base_modules/users/users.entity";
+
 import type { AiScan } from "./ai-scan.entity";
+import { AiScanCheckpointDecider } from "./ai-scan-checkpoint.entity";
 import type { AiScanSlice } from "./ai-scan-slice.entity";
 
 /** A suspected flaw triage gave for a slice. */
@@ -51,6 +54,13 @@ export class AiScanHypothesis {
   // Reason, source, pick and stop details, as the service wrote them.
   @Column({ type: "jsonb", nullable: true })
   detail!: Record<string, unknown> | null;
+
+  // When a person asked to skip it; the service ends it before it starts or after its current pass.
+  @Column({ type: "timestamptz", nullable: true })
+  skipped_on!: Date | null;
+
+  @ManyToOne("User", { nullable: true, onDelete: "SET NULL" })
+  skipped_by?: Relation<User> | null;
 
   @Column("timestamptz")
   created_on!: Date;
@@ -99,6 +109,40 @@ export class AiScanHypothesisView {
   })
   @Expose()
   status!: string;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: "Its place among the hypotheses still to start, from 1.",
+  })
+  @Expose()
+  queue!: number | null;
+
+  @ApiProperty({ description: "The passes it ran, once they ended." })
+  @Expose()
+  passes!: number;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      "Why its passes ended: verifier-accepted, nothing-new, pass-max, user-skipped or user-stopped.",
+  })
+  @Expose()
+  stop!: string | null;
+
+  @ApiProperty({
+    type: Date,
+    nullable: true,
+    description:
+      "When a person asked to skip it; it ends before it starts or after its current pass.",
+  })
+  @Expose()
+  skipped_on!: Date | null;
+
+  @ApiProperty({ type: AiScanCheckpointDecider, nullable: true })
+  @Expose()
+  skipped_by!: AiScanCheckpointDecider | null;
 
   @ApiProperty({ type: AiScanHypothesisSlice })
   @Expose()

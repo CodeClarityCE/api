@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Res } from "@nestjs/common";
+import { Body, Controller, Get, Param, Post, Put, Res } from "@nestjs/common";
 import { ApiOperation, ApiProduces, ApiTags } from "@nestjs/swagger";
 import type { FastifyReply } from "fastify";
 
@@ -21,6 +21,7 @@ import { AiScanCheckpointView } from "./ai-scan-checkpoint.entity";
 import { AiScanHypothesisView } from "./ai-scan-hypothesis.entity";
 import {
   AiScanEndpointUnavailable,
+  AiScanHypothesisNotQueued,
   AiScanNotActive,
   AiScanOrgLimitReached,
   AiScanProjectBusy,
@@ -36,6 +37,7 @@ import {
   AiScanCheckpointAnswerBody,
   AiScanCreateBody,
   AiScanEarlierRun,
+  AiScanHypothesisSkipBody,
 } from "./ai-scans.types";
 
 @ApiAuthentication()
@@ -224,6 +226,40 @@ export class AiScansController {
     return {
       data: await this.service.listHypotheses(orgId, projectId, scanId, user),
     };
+  }
+
+  @ApiTags("AI scans")
+  @ApiOperation({
+    description:
+      "Skip a hypothesis, or take the skip back (MODERATOR): a queued one never starts, the one being investigated ends after its current pass and keeps its findings.",
+  })
+  @ApiErrorDecorator({ statusCode: 401, errors: [NotAuthenticated] })
+  @ApiErrorDecorator({
+    statusCode: 403,
+    errors: [NotAuthorized, AiScansNotEnabled],
+  })
+  @ApiErrorDecorator({ statusCode: 404, errors: [EntityNotFound] })
+  @ApiErrorDecorator({
+    statusCode: 409,
+    errors: [AiScanHypothesisNotQueued, AiScanNotActive],
+  })
+  @Put(":ai_scan_id/hypotheses/:hypothesis_key/skip")
+  async skipHypothesis(
+    @AuthUser() user: AuthenticatedUser,
+    @Body() body: AiScanHypothesisSkipBody,
+    @Param("org_id") orgId: string,
+    @Param("project_id") projectId: string,
+    @Param("ai_scan_id") scanId: string,
+    @Param("hypothesis_key") key: string,
+  ): Promise<void> {
+    await this.service.skipHypothesis(
+      orgId,
+      projectId,
+      scanId,
+      key,
+      body.skipped,
+      user,
+    );
   }
 
   @ApiTags("AI scans")

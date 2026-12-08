@@ -76,7 +76,7 @@ export class AiScanCheckpoint {
   created_on!: Date;
 }
 
-/** Who answered a checkpoint, as the timeline shows it. */
+/** Who answered a checkpoint or skipped a hypothesis, as the Live tab shows it. */
 export class AiScanCheckpointDecider {
   @ApiProperty()
   @Expose()

@@ -27,6 +27,7 @@ import {
   MembershipsRepository,
   ProjectsRepository,
 } from "src/base_modules/shared/repositories";
+import type { User } from "src/base_modules/users/users.entity";
 import { Result } from "src/codeclarity_modules/results/result.entity";
 import { CodeClarityLogger } from "src/services/logger.service";
 import { EntityNotFound, NotAuthorized } from "src/types/error.types";
@@ -63,6 +64,7 @@ import {
   AiScanEndpointConsentRequired,
   AiScanEndpointUnavailable,
   AiScanHostedNotAllowed,
+  AiScanHypothesisNotQueued,
   AiScanNotActive,
   AiScanOrgLimitReached,
   AiScanProjectBusy,
@@ -131,6 +133,15 @@ function costOf(scan: AiScan): {
   const cap = scan.endpoint?.maxCostPerScanUsd;
   if (typeof cap !== "number") return { cost_usd: null, cost_cap_usd: null };
   return { cost_usd: scan.cost_usd ?? 0, cost_cap_usd: cap };
+}
+
+// A user as the Live tab names them; null when there is none.
+function personOf(
+  user: User | null | undefined,
+): { id: string; name: string } | null {
+  return user
+    ? { id: user.id, name: `${user.first_name} ${user.last_name}` }
+    : null;
 }
 
 @Injectable()
@@ -628,12 +639,7 @@ export class AiScansService {
     });
     return rows.map((cp) =>
       Object.assign(new AiScanCheckpointView(), cp, {
-        answered_by: cp.answered_by
-          ? {
-              id: cp.answered_by.id,
-              name: `${cp.answered_by.first_name} ${cp.answered_by.last_name}`,
-            }
-          : null,
+        answered_by: personOf(cp.answered_by),
       }),
     );
   }
@@ -649,7 +655,7 @@ export class AiScansService {
     await this.find(orgId, projectId, scanId);
     const rows = await this.scans.manager.getRepository(AiScanHypothesis).find({
       where: { scan: { id: scanId } },
-      relations: { slice: true },
+      relations: { slice: true, skipped_by: true },
     });
     // Keys are H1, H2, ..., H10, so they sort by number.
     const order = (h: AiScanHypothesis): number => Number(h.key.slice(1));
@@ -665,8 +671,44 @@ export class AiScansService {
           ? (h.detail["confidence"] as string)
           : null,
         status: h.status,
+        // 0 when it is not waiting for its turn.
+        queue: Number(h.detail?.["queue"] ?? 0) || null,
+        passes: Number(h.detail?.["passes"] ?? 0),
+        stop: h.detail?.["stop"] ? (h.detail["stop"] as string) : null,
+        skipped_on: h.skipped_on,
+        skipped_by: personOf(h.skipped_by),
         slice: { key: h.slice.key, title: h.slice.title },
       }));
+  }
+
+  /**
+   * Asks the service to skip a hypothesis, or takes that back before it took effect.
+   * @throws {AiScanNotActive} When the scan has ended
+   * @throws {AiScanHypothesisNotQueued} When the hypothesis is neither queued nor being investigated
+   */
+  async skipHypothesis(
+    orgId: string,
+    projectId: string,
+    scanId: string,
+    key: string,
+    skipped: boolean,
+    user: AuthenticatedUser,
+  ): Promise<void> {
+    await this.authorize(orgId, projectId, user, MemberRole.MODERATOR);
+    const scan = await this.find(orgId, projectId, scanId);
+    const hypotheses = this.scans.manager.getRepository(AiScanHypothesis);
+    const where = { scan: { id: scanId }, key };
+    const row = await hypotheses.findOne({ where });
+    if (!row) throw new EntityNotFound();
+    if (!ACTIVE_STATUSES.includes(scan.status)) throw new AiScanNotActive();
+    if ((row.skipped_on !== null) === skipped) return;
+    const changed = await hypotheses.update(
+      { ...where, status: In(["picked", "iterating"]) },
+      skipped
+        ? { skipped_on: new Date(), skipped_by: { id: user.userId } }
+        : { skipped_on: null, skipped_by: null },
+    );
+    if (!changed.affected) throw new AiScanHypothesisNotQueued();
   }
 
   /**

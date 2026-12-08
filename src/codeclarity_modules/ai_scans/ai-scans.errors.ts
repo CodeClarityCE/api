@@ -16,6 +16,8 @@ const errorMessages = {
   NoFinishedAnalysis:
     "AI scans read the checkout of a finished analysis: run an analysis first.",
   AiScanNotActive: "This AI scan has already ended.",
+  AiScanHypothesisNotQueued:
+    "Only a hypothesis being investigated or waiting for its turn can be skipped.",
   NotJavaScriptProject:
     "AI scans cover JavaScript and TypeScript projects only in the preview.",
   InvalidCheckpointDecision:
@@ -149,6 +151,20 @@ export class InvalidCheckpointDecision extends PublicAPIError {
       InvalidCheckpointDecision.errorCode,
       InvalidCheckpointDecision.errorMessage,
       InvalidCheckpointDecision.statusCode,
+      cause,
+    );
+  }
+}
+
+export class AiScanHypothesisNotQueued extends PublicAPIError {
+  static readonly errorCode = "AiScanHypothesisNotQueued";
+  static errorMessage = errorMessages[AiScanHypothesisNotQueued.errorCode];
+  static statusCode = 409;
+  constructor(cause?: unknown) {
+    super(
+      AiScanHypothesisNotQueued.errorCode,
+      AiScanHypothesisNotQueued.errorMessage,
+      AiScanHypothesisNotQueued.statusCode,
       cause,
     );
   }

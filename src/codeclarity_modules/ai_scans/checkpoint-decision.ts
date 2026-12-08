@@ -49,7 +49,6 @@ export interface CheckpointDecision {
   // triage: investigate only the accepted and added hypotheses.
   exact?: boolean;
   action?: string;
-  redirect?: NewHypothesis | null;
   accepted?: string[];
   rejected?: string[];
   guidance?: { target?: { kind?: string; id?: string }; text?: string }[];
@@ -130,28 +129,11 @@ function checkTriage(c: Check, d: CheckpointDecision): void {
   }
 }
 
+// Only a scan an older service left waiting still has an iteration checkpoint.
 function checkIteration(c: Check, d: CheckpointDecision): void {
-  if (
-    d.action === "continue" ||
-    d.action === "stop" ||
-    d.action === "stop-all"
-  ) {
-    return;
-  }
-  if (d.action !== "redirect") {
+  if (!["continue", "stop", "stop-all"].includes(d.action ?? "")) {
     c.errs.push(`unknown action ${d.action ?? ""}`);
-    return;
   }
-  const r = d.redirect;
-  if (!r) {
-    c.errs.push("redirect needs an attack focus and a reason");
-    return;
-  }
-  if (r.sliceId && !c.active.has(r.sliceId)) {
-    c.errs.push(`unknown slice ${r.sliceId}`);
-  }
-  focus(c, r.attackFocus);
-  if (blank(r.reason)) c.errs.push("redirect needs a reason");
 }
 
 function checkFindings(c: Check, d: CheckpointDecision): void {
@@ -167,7 +149,7 @@ const BY_KIND: Record<string, (c: Check, d: CheckpointDecision) => void> = {
   findings: checkFindings,
 };
 
-// The marks a decision needs: each item it names, each added entry, note and redirect.
+// The marks a decision needs: each item it names, each added entry and note.
 function markKeys(view: CheckpointView, d: CheckpointDecision): string[] {
   const keys = [
     ...strings(d.remove),
@@ -180,7 +162,6 @@ function markKeys(view: CheckpointView, d: CheckpointDecision): string[] {
   if (d.kind === "iteration" && view.hypothesis) keys.push(view.hypothesis);
   (Array.isArray(d.add) ? d.add : []).forEach((_, i) => keys.push(`add:${i}`));
   (d.guidance ?? []).forEach((_, i) => keys.push(`guidance:${i}`));
-  if (d.redirect) keys.push("redirect");
   return keys;
 }
 
