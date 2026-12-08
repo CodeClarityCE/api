@@ -936,9 +936,12 @@ export class AiScansService {
       where: { project: { id: projectId }, status: In(FINISHED_ANALYSIS) },
       order: { created_on: "DESC" },
     });
+    // A branch analysis stores an empty commit.
+    const latestCommit = latest?.commit_hash?.trim();
     const [view] = await this.views([withRelations], user);
     return Object.assign(view!, {
-      latest_analysis_commit: latest?.commit_hash ?? null,
+      latest_analysis_commit:
+        latestCommit === "" ? null : (latestCommit ?? null),
       link_base: linkBase(withRelations.project, scan.source_commit),
     });
   }

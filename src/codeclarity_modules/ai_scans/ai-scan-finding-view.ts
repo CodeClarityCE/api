@@ -16,12 +16,21 @@ export interface FindingCitation {
   flag: string | null;
 }
 
+/** The verifier's help with acting on a finding it confirmed. */
+export interface FindingAdvice {
+  attacker: string | null;
+  impact: string | null;
+  fix: string | null;
+  test: string | null;
+}
+
 /** The parts of a finding's detail the service writes, read defensively. */
 export interface FindingDetail {
   explanation: string | null;
   source_to_sink: FindingStep[];
   citations: FindingCitation[];
   verifier: { summary: string; reason: string; probe: string | null } | null;
+  advice: FindingAdvice | null;
   overlap: { key: string; by: "rule" | "model" }[];
   pass: number | null;
 }
@@ -60,6 +69,23 @@ const list = (v: unknown): Record<string, unknown>[] =>
       )
     : [];
 
+// Null when the verifier gave none, as for a refuted finding or an older scan.
+function parseAdvice(v: unknown): FindingAdvice | null {
+  if (!v || typeof v !== "object") return null;
+  const given = v as Record<string, unknown>;
+  const part = (key: string): string | null => {
+    const said = text(given[key])?.trim();
+    return said === undefined || said === "" ? null : said;
+  };
+  const advice = {
+    attacker: part("attacker"),
+    impact: part("impact"),
+    fix: part("fix"),
+    test: part("test"),
+  };
+  return Object.values(advice).some((p) => p !== null) ? advice : null;
+}
+
 export function parseDetail(
   detail: Record<string, unknown> | null,
 ): FindingDetail {
@@ -91,6 +117,7 @@ export function parseDetail(
           probe: text(verifier["probe"]),
         }
       : null,
+    advice: parseAdvice(d["advice"]),
     overlap: list(d["overlap"])
       .filter((o) => typeof o["key"] === "string")
       .map((o) => ({

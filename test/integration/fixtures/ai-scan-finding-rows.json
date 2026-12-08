@@ -3,6 +3,12 @@
     "confidence": "high",
     "cwe": "CWE-306",
     "detail": {
+      "advice": {
+        "attacker": "Anyone who can send a request to this route.",
+        "fix": "Check the request input in src/routes/admin.ts before it reaches the sink.",
+        "impact": "They control what the sink in src/routes/admin.ts does.",
+        "test": "Send a request with unexpected input and expect it to be refused."
+      },
       "citations": [
         {
           "end_line": 8,
@@ -42,6 +48,12 @@
     "confidence": "high",
     "cwe": "CWE-89",
     "detail": {
+      "advice": {
+        "attacker": "Anyone who can send a request to this route.",
+        "fix": "Check the request input in src/routes/users.ts before it reaches the sink.",
+        "impact": "They control what the sink in src/routes/users.ts does.",
+        "test": "Send a request with unexpected input and expect it to be refused."
+      },
       "citations": [
         {
           "end_line": 10,
@@ -83,6 +95,12 @@
     "confidence": "high",
     "cwe": "CWE-89",
     "detail": {
+      "advice": {
+        "attacker": "Anyone who can send a request to this route.",
+        "fix": "Check the request input in src/routes/admin.ts before it reaches the sink.",
+        "impact": "They control what the sink in src/routes/admin.ts does.",
+        "test": "Send a request with unexpected input and expect it to be refused."
+      },
       "citations": [
         {
           "end_line": 9,
@@ -122,6 +140,12 @@
     "confidence": "high",
     "cwe": "CWE-22",
     "detail": {
+      "advice": {
+        "attacker": "Anyone who can send a request to this route.",
+        "fix": "Check the request input in src/routes/files.ts before it reaches the sink.",
+        "impact": "They control what the sink in src/routes/files.ts does.",
+        "test": "Send a request with unexpected input and expect it to be refused."
+      },
       "citations": [
         {
           "end_line": 10,
@@ -161,6 +185,7 @@
     "confidence": "high",
     "cwe": "CWE-22",
     "detail": {
+      "advice": null,
       "citations": [
         {
           "end_line": 11,
@@ -201,6 +226,7 @@
     "confidence": "high",
     "cwe": "CWE-287",
     "detail": {
+      "advice": null,
       "citations": [
         {
           "end_line": 5,

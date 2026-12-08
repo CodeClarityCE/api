@@ -557,7 +557,12 @@ describe("AI scan findings (integration)", () => {
         { key: "F2", verdict: "refuted" },
         { key: "F3", file: "src/a.ts" },
         { key: "F4", file: "src/b.ts" },
-        { key: "F5", verdict: null, file: "src/c.ts" },
+        {
+          key: "F5",
+          verdict: null,
+          file: "src/c.ts",
+          flag: "quoted lines not found",
+        },
         { key: "F6", mergedInto: "F1" },
       ]);
       await repo(AiScanFinding).update(ids["F3"]!, {
@@ -615,7 +620,23 @@ describe("AI scan findings (integration)", () => {
       expect(results[0]).toMatchObject({
         ruleId: "CWE-89",
         level: "error",
-        message: { text: "Summary of F1" },
+        message: {
+          text: "Summary of F1\n\nThe name parameter is concatenated into SQL.",
+        },
+        relatedLocations: [
+          {
+            physicalLocation: {
+              artifactLocation: { uri: "src/routes/login.ts" },
+              region: {
+                startLine: 42,
+                endLine: 42,
+                snippet: {
+                  text: "db.query(`SELECT * FROM users WHERE name = '${name}'`);",
+                },
+              },
+            },
+          },
+        ],
         locations: [
           {
             physicalLocation: {
@@ -626,6 +647,8 @@ describe("AI scan findings (integration)", () => {
         ],
       });
       expect(results[0]!.suppressions).toBeUndefined();
+      // A quote that failed the citation check is not exported.
+      expect(results[2]).not.toHaveProperty("relatedLocations");
       expect(results[1]!.suppressions).toEqual([
         {
           kind: "external",
@@ -705,6 +728,28 @@ describe("AI scan findings (integration)", () => {
         analysis_id: analysis.id,
         latest_analysis_commit: "beef42",
         link_base: "https://github.com/acme/shop/blob/c0ffee/",
+      });
+    });
+
+    it("knows no latest commit when the latest analysis stored an empty one", async () => {
+      await repo(Analysis).save({
+        created_on: new Date(),
+        config: {},
+        stage: 0,
+        status: AnalysisStatus.COMPLETED,
+        steps: [],
+        branch: "main",
+        commit_hash: "",
+        project: { id: projectId },
+        organization: { id: admin.organization.id },
+      } as unknown as Analysis);
+      const { scan } = await seedScan([{ key: "F1" }], { commit: "c0ffee" });
+
+      const res = await request("GET", `/${scan.id}`);
+
+      expect(res.json().data).toMatchObject({
+        source_commit: "c0ffee",
+        latest_analysis_commit: null,
       });
     });
 

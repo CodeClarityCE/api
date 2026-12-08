@@ -1,5 +1,10 @@
 import type { AiScanFinding } from "./ai-scan-finding.entity";
-import { isUnverified, parseDetail } from "./ai-scan-finding-view";
+import {
+  type FindingCitation,
+  type FindingDetail,
+  isUnverified,
+  parseDetail,
+} from "./ai-scan-finding-view";
 import { weaknessOf } from "./ai-scan-weaknesses";
 import { AiScanFindingReviewState } from "./ai-scans.types";
 
@@ -30,6 +35,38 @@ const location = (file: string, line: number | null): SarifLocation => ({
   },
 });
 
+// The summary first, since viewers short of space show only the first sentence.
+function messageText(summary: string, detail: FindingDetail): string {
+  const { advice } = detail;
+  return [
+    summary,
+    detail.explanation,
+    advice?.attacker && `Who can attack: ${advice.attacker}`,
+    advice?.impact && `Impact: ${advice.impact}`,
+    advice?.fix && `Suggested fix: ${advice.fix}`,
+    advice?.test && `Test to add: ${advice.test}`,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+// Quotes that failed the citation check are left out.
+const quotes = (citations: FindingCitation[]): Record<string, unknown>[] =>
+  citations
+    .filter((c) => c.flag === null && c.start_line > 0)
+    .map((c, id) => ({
+      id,
+      physicalLocation: {
+        artifactLocation: { uri: c.file },
+        region: {
+          startLine: c.start_line,
+          endLine: Math.max(c.start_line, c.end_line),
+          snippet: { text: c.lines.join("\n") },
+        },
+      },
+      message: { text: "Code the finding relies on" },
+    }));
+
 /** A SARIF 2.1.0 log of a scan's findings, without false positives and refuted ones nobody confirmed. */
 export function toSarif(
   scan: { id: string; source_commit: string | null },
@@ -53,11 +90,13 @@ export function toSarif(
       });
     }
     const detail = parseDetail(finding.detail);
+    const relatedLocations = quotes(detail.citations);
     return {
       ruleId,
       level: LEVELS[finding.severity ?? ""] ?? "warning",
-      message: { text: finding.summary ?? ruleId },
+      message: { text: messageText(finding.summary ?? ruleId, detail) },
       locations: finding.file ? [location(finding.file, finding.line)] : [],
+      ...(relatedLocations.length > 0 ? { relatedLocations } : {}),
       ...(detail.source_to_sink.length > 0
         ? {
             codeFlows: [

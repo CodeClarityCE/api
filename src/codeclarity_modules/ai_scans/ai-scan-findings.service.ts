@@ -11,6 +11,7 @@ import { EntityNotFound } from "src/types/error.types";
 import { AiScanFinding } from "./ai-scan-finding.entity";
 import { AiScanFindingReview } from "./ai-scan-finding-review.entity";
 import {
+  type FindingAdvice,
   type FindingCitation,
   type FindingRow,
   type FindingStep,
@@ -45,6 +46,7 @@ export interface FindingPage extends FindingRow {
   source_to_sink: FindingStep[];
   citations: FindingCitation[];
   verifier: { summary: string; reason: string } | null;
+  advice: FindingAdvice | null;
   how_found: {
     slice: { key: string; title: string } | null;
     hypothesis: { key: string; summary: string | null; focus: string } | null;
@@ -201,6 +203,7 @@ export class AiScanFindingsService {
       verifier: detail.verifier
         ? { summary: detail.verifier.summary, reason: detail.verifier.reason }
         : null,
+      advice: detail.advice,
       how_found: {
         slice: hypothesis?.slice
           ? { key: hypothesis.slice.key, title: hypothesis.slice.title }

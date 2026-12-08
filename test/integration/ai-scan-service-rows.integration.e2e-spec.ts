@@ -192,6 +192,12 @@ describe("AI scan finding rows written by the service (integration)", () => {
         summary: "Request input reaches the sink unchecked.",
         reason: "The path from the request to the sink has no check.",
       },
+      advice: {
+        attacker: "Anyone who can send a request to this route.",
+        fix: "Check the request input in src/routes/files.ts before it reaches the sink.",
+        impact: "They control what the sink in src/routes/files.ts does.",
+        test: "Send a request with unexpected input and expect it to be refused.",
+      },
       how_found: {
         slice: { key: "S1", title: "Routes" },
         hypothesis: { key: "H4", focus: "path-traversal" },
@@ -245,6 +251,9 @@ describe("AI scan finding rows written by the service (integration)", () => {
     expect(
       results.map((r: { properties: { key: string } }) => r.properties.key),
     ).toEqual(["F1", "F2", "F3", "F4"]);
+    expect(results[3].message.text).toContain(
+      "Suggested fix: Check the request input in src/routes/files.ts",
+    );
     expect(results[3]).toMatchObject({
       ruleId: "CWE-22",
       level: "error",
