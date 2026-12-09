@@ -12,6 +12,7 @@ import { AddAiScanRecordDeletedAt1797033600600 } from "../../src/migrations/code
 import { AddAiScanPipeline1797033600700 } from "../../src/migrations/codeclarity/1797033600700-AddAiScanPipeline";
 import { AddAiScanRecovery1797033600800 } from "../../src/migrations/codeclarity/1797033600800-AddAiScanRecovery";
 import { AddAiScanHypothesisSkip1797033600900 } from "../../src/migrations/codeclarity/1797033600900-AddAiScanHypothesisSkip";
+import { AddAiScanFindingTicket1797033601000 } from "../../src/migrations/codeclarity/1797033601000-AddAiScanFindingTicket";
 
 // The AI scan migrations, oldest first.
 const AI_SCAN_MIGRATIONS = [
@@ -24,6 +25,7 @@ const AI_SCAN_MIGRATIONS = [
   AddAiScanPipeline1797033600700,
   AddAiScanRecovery1797033600800,
   AddAiScanHypothesisSkip1797033600900,
+  AddAiScanFindingTicket1797033601000,
 ];
 
 const connection = {
