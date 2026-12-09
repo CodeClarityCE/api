@@ -14,6 +14,7 @@ import type { User } from "src/base_modules/users/users.entity";
 import type { AiScan } from "./ai-scan.entity";
 import { AiScanCheckpointDecider } from "./ai-scan-checkpoint.entity";
 import type { AiScanSlice } from "./ai-scan-slice.entity";
+import { AiScanHypothesisStatus } from "./ai-scans.types";
 
 /** A suspected flaw triage gave for a slice. */
 @Entity()
@@ -49,7 +50,7 @@ export class AiScanHypothesis {
   overlap!: string[];
 
   @Column({ type: "varchar", length: 20 })
-  status!: string;
+  status!: AiScanHypothesisStatus;
 
   // Reason, source, pick and stop details, as the service wrote them.
   @Column({ type: "jsonb", nullable: true })
@@ -103,12 +104,9 @@ export class AiScanHypothesisView {
   @Expose()
   confidence!: string | null;
 
-  @ApiProperty({
-    description:
-      "proposed, picked, not-picked, rejected, iterating or stopped (its passes ended).",
-  })
+  @ApiProperty({ enum: AiScanHypothesisStatus })
   @Expose()
-  status!: string;
+  status!: AiScanHypothesisStatus;
 
   @ApiProperty({
     type: String,

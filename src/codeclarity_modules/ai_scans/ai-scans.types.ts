@@ -129,6 +129,17 @@ export enum AiScanFindingReviewState {
   FIXED = "fixed",
 }
 
+/** Where a hypothesis stands; the AI scan service writes these (its Hyp* constants). */
+export enum AiScanHypothesisStatus {
+  PROPOSED = "proposed",
+  PICKED = "picked",
+  NOT_PICKED = "not-picked",
+  REJECTED = "rejected",
+  ITERATING = "iterating",
+  // Its passes ended.
+  STOPPED = "stopped",
+}
+
 /**
  * What wrote a finding review: a person, carry-over from an earlier scan, expiry, a checkpoint,
  * or a later scan finding again what was marked fixed.

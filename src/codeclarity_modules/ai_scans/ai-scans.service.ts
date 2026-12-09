@@ -81,6 +81,7 @@ import {
   AiScanCheckpointStatus,
   AiScanCreateBody,
   AiScanEarlierRun,
+  AiScanHypothesisStatus,
   AiScanStatus,
 } from "./ai-scans.types";
 import { checkDecision, type CheckpointView } from "./checkpoint-decision";
@@ -136,7 +137,11 @@ function costOf(scan: AiScan): {
 }
 
 // Hypothesis statuses once triage chose it: waiting, being investigated, ended.
-const CHOSEN_HYPOTHESIS = ["picked", "iterating", "stopped"];
+const CHOSEN_HYPOTHESIS = [
+  AiScanHypothesisStatus.PICKED,
+  AiScanHypothesisStatus.ITERATING,
+  AiScanHypothesisStatus.STOPPED,
+];
 
 // A user as the Live tab names them; null when there is none.
 function personOf(
@@ -711,7 +716,13 @@ export class AiScansService {
     if (!ACTIVE_STATUSES.includes(scan.status)) throw new AiScanNotActive();
     if ((row.skipped_on !== null) === skipped) return;
     const changed = await hypotheses.update(
-      { ...where, status: In(["picked", "iterating"]) },
+      {
+        ...where,
+        status: In([
+          AiScanHypothesisStatus.PICKED,
+          AiScanHypothesisStatus.ITERATING,
+        ]),
+      },
       skipped
         ? { skipped_on: new Date(), skipped_by: { id: user.userId } }
         : { skipped_on: null, skipped_by: null },
