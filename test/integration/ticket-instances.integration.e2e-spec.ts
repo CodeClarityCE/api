@@ -325,6 +325,24 @@ describe("Ticket instances follow the current analysis (e2e)", () => {
       expect((await ticket(kept)).status).toBe("OPEN");
     });
 
+    it("never resolves an AI scan finding ticket, which tracks no vulnerability", async () => {
+      await setAutoResolve(true);
+      const projectId = await seed.project("api");
+      await analyse(projectId, FIRST_FINDINGS, { age: "2 hours" });
+      const response = await request("POST", "/tickets", {
+        title: "Any org ADMIN can rewrite any analyzer row",
+        description: "## AI scan finding F16",
+        priority: "MEDIUM",
+        type: "AI_FINDING",
+        project_id: projectId,
+      });
+      expect(response.statusCode).toBe(201);
+
+      await analyse(projectId, []);
+
+      expect((await ticket(response.json().id as string)).status).toBe("OPEN");
+    });
+
     it("does not resolve a ticket from an analysis older than the ticket", async () => {
       await setAutoResolve(true);
       const projectId = await seed.project("api");

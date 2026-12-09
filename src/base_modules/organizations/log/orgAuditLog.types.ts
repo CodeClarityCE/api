@@ -23,6 +23,7 @@ export enum ActionClassType {
   Analyzer = "Analyzer",
   Analysis = "Analysis",
   Organization = "Organization",
+  AiScan = "AiScan",
   Unkown = "Unkown",
 }
 
@@ -62,6 +63,19 @@ export enum ActionType {
   ExceptionEdited = "ExceptionEdited",
   ExceptionRevoked = "ExceptionRevoked",
   ExceptionExpired = "ExceptionExpired",
+  AiScanStarted = "AiScanStarted",
+  AiScanStopped = "AiScanStopped",
+  AiScanFailed = "AiScanFailed",
+  AiScansSwitchedOn = "AiScansSwitchedOn",
+  AiScansSwitchedOff = "AiScansSwitchedOff",
+  AiScanEndpointCreated = "AiScanEndpointCreated",
+  AiScanEndpointUpdated = "AiScanEndpointUpdated",
+  AiScanEndpointDeleted = "AiScanEndpointDeleted",
+  AiScanEndpointKeyChanged = "AiScanEndpointKeyChanged",
+  AiScanRecordDownloaded = "AiScanRecordDownloaded",
+  AiScanConsentGiven = "AiScanConsentGiven",
+  AiScanConsentWithdrawn = "AiScanConsentWithdrawn",
+  ProjectHostedAiScansChanged = "ProjectHostedAiScansChanged",
 }
 
 /********************************************/
@@ -147,6 +161,19 @@ const actionTypeSeverityMapping = new Map<ActionType, ActionSeverity>([
   [ActionType.ExceptionEdited, ActionSeverity.Medium],
   [ActionType.ExceptionRevoked, ActionSeverity.Medium],
   [ActionType.ExceptionExpired, ActionSeverity.Medium],
+  [ActionType.AiScanStarted, ActionSeverity.Low],
+  [ActionType.AiScanStopped, ActionSeverity.Low],
+  [ActionType.AiScanFailed, ActionSeverity.Low],
+  [ActionType.AiScansSwitchedOn, ActionSeverity.Medium],
+  [ActionType.AiScansSwitchedOff, ActionSeverity.Medium],
+  [ActionType.AiScanEndpointCreated, ActionSeverity.Medium],
+  [ActionType.AiScanEndpointUpdated, ActionSeverity.Medium],
+  [ActionType.AiScanEndpointDeleted, ActionSeverity.Medium],
+  [ActionType.AiScanEndpointKeyChanged, ActionSeverity.High],
+  [ActionType.AiScanRecordDownloaded, ActionSeverity.High],
+  [ActionType.AiScanConsentGiven, ActionSeverity.High],
+  [ActionType.AiScanConsentWithdrawn, ActionSeverity.High],
+  [ActionType.ProjectHostedAiScansChanged, ActionSeverity.Medium],
 ]);
 
 export function getSeverityOfAction(action: ActionType): ActionSeverity {
@@ -194,6 +221,19 @@ const actionTypeClassMapping = new Map<ActionType, ActionClassType>([
   [ActionType.ExceptionEdited, ActionClassType.Organization],
   [ActionType.ExceptionRevoked, ActionClassType.Organization],
   [ActionType.ExceptionExpired, ActionClassType.Organization],
+  [ActionType.AiScanStarted, ActionClassType.AiScan],
+  [ActionType.AiScanStopped, ActionClassType.AiScan],
+  [ActionType.AiScanFailed, ActionClassType.AiScan],
+  [ActionType.AiScansSwitchedOn, ActionClassType.AiScan],
+  [ActionType.AiScansSwitchedOff, ActionClassType.AiScan],
+  [ActionType.AiScanEndpointCreated, ActionClassType.AiScan],
+  [ActionType.AiScanEndpointUpdated, ActionClassType.AiScan],
+  [ActionType.AiScanEndpointDeleted, ActionClassType.AiScan],
+  [ActionType.AiScanEndpointKeyChanged, ActionClassType.AiScan],
+  [ActionType.AiScanRecordDownloaded, ActionClassType.AiScan],
+  [ActionType.AiScanConsentGiven, ActionClassType.AiScan],
+  [ActionType.AiScanConsentWithdrawn, ActionClassType.AiScan],
+  [ActionType.ProjectHostedAiScansChanged, ActionClassType.AiScan],
 ]);
 
 export function getTypeClassOfAction(action: ActionType): ActionClassType {

@@ -301,6 +301,15 @@ export interface TicketDetails extends TicketSummary {
   remediation: TicketRemediation | null;
   /** The vulnerability instances the remediation resolves, worst first */
   instances: TicketInstance[];
+  /** The latest AI scan finding an AI finding ticket tracks */
+  ai_finding: TicketAiFinding | null;
+}
+
+/** Where an AI scan finding ticket's finding is, to link to its page. */
+export interface TicketAiFinding {
+  project_id: string;
+  ai_scan_id: string;
+  key: string;
 }
 
 /** The remediation a ticket tracks, as it was when last stored. */

@@ -60,12 +60,29 @@ function hostOf(entry: string): string | undefined {
   }
 }
 
+/** A url without trailing slashes; a loop, since /\/+$/ is quadratic on runs of slashes. */
+export function trimTrailingSlashes(url: string): string {
+  let end = url.length;
+  while (end > 0 && url[end - 1] === "/") end--;
+  return url.slice(0, end);
+}
+
 /**
  * GitLab hosts the operator allows on internal addresses and plain http,
  * from the comma-separated GITLAB_ALLOWED_PRIVATE_HOSTS setting.
  */
 export function gitlabAllowedPrivateHosts(): string[] {
-  return (process.env["GITLAB_ALLOWED_PRIVATE_HOSTS"] ?? "")
+  return hostList("GITLAB_ALLOWED_PRIVATE_HOSTS");
+}
+
+/** AI scan endpoint hosts the operator allows on internal addresses (AI_SCAN_ALLOWED_PRIVATE_HOSTS). */
+export function aiScanAllowedPrivateHosts(): string[] {
+  return hostList("AI_SCAN_ALLOWED_PRIVATE_HOSTS");
+}
+
+/** Entries of a comma-separated host list setting */
+function hostList(variable: string): string[] {
+  return (process.env[variable] ?? "")
     .split(",")
     .map((entry) => entry.trim())
     .filter((entry) => entry !== "");

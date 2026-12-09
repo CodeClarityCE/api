@@ -1,0 +1,265 @@
+[
+  {
+    "confidence": "high",
+    "cwe": "CWE-306",
+    "detail": {
+      "advice": {
+        "attacker": "Anyone who can send a request to this route.",
+        "fix": "Check the request input in src/routes/admin.ts before it reaches the sink.",
+        "impact": "They control what the sink in src/routes/admin.ts does.",
+        "test": "Send a request with unexpected input and expect it to be refused."
+      },
+      "citations": [
+        {
+          "end_line": 8,
+          "file": "src/routes/admin.ts",
+          "flag": null,
+          "lines": ["adminRouter.post(\"/reset\", async (_req, res) =\u003e {"],
+          "start_line": 8
+        }
+      ],
+      "explanation": "Caller input reaches this line without a check.",
+      "overlap": [],
+      "pass": 1,
+      "source_to_sink": [
+        {
+          "file": "src/routes/admin.ts",
+          "line": 1,
+          "note": "request input enters"
+        }
+      ],
+      "verifier": {
+        "probe": "P8",
+        "reason": "The path from the request to the sink has no check.",
+        "summary": "Request input reaches the sink unchecked."
+      }
+    },
+    "file": "src/routes/admin.ts",
+    "focus": "broken-access-control",
+    "key": "F1",
+    "line": 8,
+    "merged_into": null,
+    "review_state": "confirmed",
+    "severity": "critical",
+    "summary": "Anyone can POST /admin/reset and empty the user table",
+    "verdict": "accepted"
+  },
+  {
+    "confidence": "high",
+    "cwe": "CWE-89",
+    "detail": {
+      "advice": {
+        "attacker": "Anyone who can send a request to this route.",
+        "fix": "Check the request input in src/routes/users.ts before it reaches the sink.",
+        "impact": "They control what the sink in src/routes/users.ts does.",
+        "test": "Send a request with unexpected input and expect it to be refused."
+      },
+      "citations": [
+        {
+          "end_line": 10,
+          "file": "src/routes/users.ts",
+          "flag": null,
+          "lines": [
+            "const rows = await db.query(\"SELECT * FROM users WHERE name = '\" + name + \"'\");"
+          ],
+          "start_line": 10
+        }
+      ],
+      "explanation": "Caller input reaches this line without a check.",
+      "overlap": [],
+      "pass": 1,
+      "source_to_sink": [
+        {
+          "file": "src/routes/users.ts",
+          "line": 1,
+          "note": "request input enters"
+        }
+      ],
+      "verifier": {
+        "probe": "P15",
+        "reason": "The path from the request to the sink has no check.",
+        "summary": "Request input reaches the sink unchecked."
+      }
+    },
+    "file": "src/routes/users.ts",
+    "focus": "injection",
+    "key": "F2",
+    "line": 10,
+    "merged_into": null,
+    "review_state": "confirmed",
+    "severity": "critical",
+    "summary": "A logged-in user runs any SQL through the name query parameter",
+    "verdict": "accepted"
+  },
+  {
+    "confidence": "high",
+    "cwe": "CWE-89",
+    "detail": {
+      "advice": {
+        "attacker": "Anyone who can send a request to this route.",
+        "fix": "Check the request input in src/routes/admin.ts before it reaches the sink.",
+        "impact": "They control what the sink in src/routes/admin.ts does.",
+        "test": "Send a request with unexpected input and expect it to be refused."
+      },
+      "citations": [
+        {
+          "end_line": 9,
+          "file": "src/routes/admin.ts",
+          "flag": "quoted lines not found",
+          "lines": ["await db.query(\"DROP TABLE users\");"],
+          "start_line": 9
+        }
+      ],
+      "explanation": "Caller input reaches this line without a check.",
+      "overlap": [],
+      "pass": 1,
+      "source_to_sink": [
+        {
+          "file": "src/routes/admin.ts",
+          "line": 1,
+          "note": "request input enters"
+        }
+      ],
+      "verifier": {
+        "probe": "P16",
+        "reason": "The path from the request to the sink has no check.",
+        "summary": "Request input reaches the sink unchecked."
+      }
+    },
+    "file": "src/routes/admin.ts",
+    "focus": "injection",
+    "key": "F3",
+    "line": 9,
+    "merged_into": null,
+    "review_state": "confirmed",
+    "severity": "high",
+    "summary": "The admin reset builds SQL from request data",
+    "verdict": "accepted"
+  },
+  {
+    "confidence": "high",
+    "cwe": "CWE-22",
+    "detail": {
+      "advice": {
+        "attacker": "Anyone who can send a request to this route.",
+        "fix": "Check the request input in src/routes/files.ts before it reaches the sink.",
+        "impact": "They control what the sink in src/routes/files.ts does.",
+        "test": "Send a request with unexpected input and expect it to be refused."
+      },
+      "citations": [
+        {
+          "end_line": 10,
+          "file": "src/routes/files.ts",
+          "flag": null,
+          "lines": ["const file = path.join(\"/srv/files\", req.params.name);"],
+          "start_line": 10
+        }
+      ],
+      "explanation": "Caller input reaches this line without a check.",
+      "overlap": [],
+      "pass": 1,
+      "source_to_sink": [
+        {
+          "file": "src/routes/files.ts",
+          "line": 1,
+          "note": "request input enters"
+        }
+      ],
+      "verifier": {
+        "probe": "P23",
+        "reason": "The path from the request to the sink has no check.",
+        "summary": "Request input reaches the sink unchecked."
+      }
+    },
+    "file": "src/routes/files.ts",
+    "focus": "path-traversal",
+    "key": "F4",
+    "line": 10,
+    "merged_into": null,
+    "review_state": "confirmed",
+    "severity": "high",
+    "summary": "A logged-in user reads any file with ../ in the name",
+    "verdict": "accepted"
+  },
+  {
+    "confidence": "high",
+    "cwe": "CWE-22",
+    "detail": {
+      "advice": null,
+      "citations": [
+        {
+          "end_line": 11,
+          "file": "src/routes/files.ts",
+          "flag": null,
+          "lines": ["res.send(await readFile(file, \"utf8\"));"],
+          "start_line": 11
+        }
+      ],
+      "explanation": "Caller input reaches this line without a check.",
+      "overlap": [
+        {
+          "by": "rule",
+          "key": "F4"
+        }
+      ],
+      "pass": 1,
+      "source_to_sink": [
+        {
+          "file": "src/routes/files.ts",
+          "line": 11,
+          "note": "caller input reaches the sink"
+        }
+      ],
+      "verifier": null
+    },
+    "file": "src/routes/files.ts",
+    "focus": "path-traversal",
+    "key": "F5",
+    "line": 11,
+    "merged_into": "F4",
+    "review_state": "unreviewed",
+    "severity": "high",
+    "summary": "The joined path is read and sent back",
+    "verdict": null
+  },
+  {
+    "confidence": "high",
+    "cwe": "CWE-287",
+    "detail": {
+      "advice": null,
+      "citations": [
+        {
+          "end_line": 5,
+          "file": "src/lib/auth.ts",
+          "flag": null,
+          "lines": ["if (!token || !token.startsWith(\"Bearer \")) {"],
+          "start_line": 5
+        }
+      ],
+      "explanation": "Caller input reaches this line without a check.",
+      "overlap": [],
+      "pass": 1,
+      "source_to_sink": [
+        {
+          "file": "src/lib/auth.ts",
+          "line": 5,
+          "note": "caller input reaches the sink"
+        }
+      ],
+      "verifier": {
+        "probe": "P30",
+        "reason": "No route reads the token, so accepting any bearer string grants nothing beyond the prefix check.",
+        "summary": "The fixture checks tokens nowhere else, but no route trusts the token's content."
+      }
+    },
+    "file": "src/lib/auth.ts",
+    "focus": "authentication",
+    "key": "F6",
+    "line": 5,
+    "merged_into": null,
+    "review_state": "false_positive",
+    "severity": "high",
+    "summary": "Any string after Bearer passes the auth middleware",
+    "verdict": "refuted"
+  }
+]

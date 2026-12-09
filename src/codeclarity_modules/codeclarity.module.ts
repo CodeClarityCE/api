@@ -4,6 +4,7 @@ import { TypeOrmModule } from "@nestjs/typeorm";
 
 import { defaultOptions } from "src/datasources/base-options";
 
+import { AiScansModule } from "./ai_scans/ai-scans.module";
 import { DashboardModule } from "./dashboard/dashboard.module";
 import { DatasetsModule } from "./datasets/datasets.module";
 import { ExceptionsModule } from "./exceptions/exceptions.module";
@@ -29,6 +30,7 @@ import { VulnerabilityInstancesModule } from "./vulnerability_instances/vulnerab
     UpdatesModule,
     ExceptionsModule,
     VexModule,
+    AiScansModule,
     TypeOrmModule.forRootAsync({
       imports: [ConfigModule],
       name: "knowledge",

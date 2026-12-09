@@ -29,6 +29,7 @@ import {
   OrganizationsRepository,
   UsersRepository,
 } from "src/base_modules/shared/repositories";
+import { AI_SCAN_START_LOCK } from "src/codeclarity_modules/ai_scans/ai-scans.types";
 import {
   DEFAULT_SERVICE_LEVEL_TARGETS,
   type ServiceLevelTargetDays,
@@ -761,6 +762,7 @@ export class OrganizationsService {
         settingsBody.freshness_threshold_days;
     }
     const previousReleaseAge = organization.minimum_release_age_days;
+    const previousAiScans = organization.ai_scans_enabled;
     if (settingsBody.minimum_release_age_days !== undefined) {
       organization.minimum_release_age_days =
         settingsBody.minimum_release_age_days;
@@ -768,6 +770,9 @@ export class OrganizationsService {
     if (settingsBody.service_level_targets_enabled !== undefined) {
       organization.service_level_targets_enabled =
         settingsBody.service_level_targets_enabled;
+    }
+    if (settingsBody.ai_scans_enabled !== undefined) {
+      organization.ai_scans_enabled = settingsBody.ai_scans_enabled;
     }
     if (settingsBody.service_level_targets !== undefined) {
       organization.service_level_targets = mergeTargetDays(
@@ -778,6 +783,9 @@ export class OrganizationsService {
 
     await this.organizationsRepository.saveOrganization(organization);
 
+    if (organization.ai_scans_enabled !== previousAiScans) {
+      await this.switchedAiScans(orgId, organization.ai_scans_enabled, user);
+    }
     if (organization.minimum_release_age_days !== previousReleaseAge) {
       await this.organizationLoggerService.addAuditLog(
         ActionType.OrganizationMinimumReleaseAgeChanged,
@@ -787,7 +795,60 @@ export class OrganizationsService {
       );
     }
   }
+
+  /** Audits the AI scans switch; switching off cancels the organization's queued scans. */
+  private async switchedAiScans(
+    orgId: string,
+    enabled: boolean,
+    user: AuthenticatedUser,
+  ): Promise<void> {
+    if (enabled) {
+      await this.organizationLoggerService.addAuditLog(
+        ActionType.AiScansSwitchedOn,
+        "The User switched AI scans on.",
+        orgId,
+        user.userId,
+      );
+      return;
+    }
+    const cancelled: { project: string }[] =
+      await this.organizationsRepository.runInTransaction(async (manager) => {
+        // Waits for a start in progress, so its scan is cancelled too.
+        await manager.query("SELECT pg_advisory_xact_lock($1, hashtext($2))", [
+          AI_SCAN_START_LOCK,
+          orgId,
+        ]);
+        // A queued scan that has started waits for a slot after an answer; it is not cancelled.
+        const [rows] = await manager.query<[{ project: string }[], number]>(
+          `UPDATE ai_scan s SET status = 'stopped', stop_reason = $2, "stoppedById" = $3, ended_on = now()
+           FROM project p
+           WHERE s."organizationId" = $1 AND s.status = 'queued' AND s.started_on IS NULL
+             AND p.id = s."projectId"
+           RETURNING p.name AS project`,
+          [orgId, AI_SCANS_SWITCHED_OFF, user.userId],
+        );
+        return rows;
+      });
+    await this.organizationLoggerService.addAuditLog(
+      ActionType.AiScansSwitchedOff,
+      cancelled.length === 0
+        ? "The User switched AI scans off."
+        : `The User switched AI scans off, which cancelled ${cancelled.length} queued ${cancelled.length === 1 ? "scan" : "scans"}.`,
+      orgId,
+      user.userId,
+    );
+    for (const { project } of cancelled) {
+      await this.organizationLoggerService.addAuditLog(
+        ActionType.AiScanStopped,
+        `A queued AI scan of project ${project} was cancelled: ${AI_SCANS_SWITCHED_OFF}`,
+        orgId,
+        user.userId,
+      );
+    }
+  }
 }
+
+const AI_SCANS_SWITCHED_OFF = "AI scans were switched off.";
 
 /** Applies the severities given in the update, keeping the others. */
 function mergeTargetDays(

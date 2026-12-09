@@ -46,6 +46,7 @@ export enum TicketType {
   VULNERABILITY = "VULNERABILITY",
   LICENSE = "LICENSE",
   UPGRADE = "UPGRADE",
+  AI_FINDING = "AI_FINDING",
 }
 
 @Entity()

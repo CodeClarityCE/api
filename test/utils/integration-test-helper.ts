@@ -30,6 +30,10 @@ import {
   UsersRepository,
 } from "../../src/base_modules/shared/repositories";
 import { User } from "../../src/base_modules/users/users.entity";
+import {
+  AiScanStepPublisher,
+  InMemoryAiScanStepPublisher,
+} from "../../src/codeclarity_modules/ai_scans/ai-scan-step-publisher";
 import { validate } from "../../src/utils/validate-env";
 
 import {
@@ -110,6 +114,9 @@ class IntegrationTestHelper {
       // Keep test analyses off the real queue.
       .overrideProvider(AnalysisPublisher)
       .useClass(InMemoryAnalysisPublisher)
+      // And AI scan steps.
+      .overrideProvider(AiScanStepPublisher)
+      .useClass(InMemoryAiScanStepPublisher)
       .compile();
 
     this.app = moduleFixture.createNestApplication<NestFastifyApplication>(
