@@ -47,6 +47,8 @@ const errorMessages = {
     "There are no shipped prices for this model: enter its price table.",
   AiScanEndpointIncomplete:
     "A hosted endpoint needs an API key and a maximum cost per scan.",
+  AiScanEndpointKeyRequired:
+    "Enter the API key again: a stored key is only sent to the base URL it was saved with.",
   AiScanSecretsUnavailable:
     "Hosted endpoint keys cannot be stored or read: the operator has not set SECRETS_ENCRYPTION_KEY.",
   AiScanProjectBusy:
@@ -285,6 +287,20 @@ export class AiScanPriceTableRequired extends PublicAPIError {
       AiScanPriceTableRequired.errorCode,
       AiScanPriceTableRequired.errorMessage,
       AiScanPriceTableRequired.statusCode,
+      cause,
+    );
+  }
+}
+
+export class AiScanEndpointKeyRequired extends PublicAPIError {
+  static readonly errorCode = "AiScanEndpointKeyRequired";
+  static errorMessage = errorMessages[AiScanEndpointKeyRequired.errorCode];
+  static statusCode = 400;
+  constructor(cause?: unknown) {
+    super(
+      AiScanEndpointKeyRequired.errorCode,
+      AiScanEndpointKeyRequired.errorMessage,
+      AiScanEndpointKeyRequired.statusCode,
       cause,
     );
   }

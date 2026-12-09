@@ -43,6 +43,7 @@ import {
   AiScanEndpointAddressNotAllowed,
   AiScanEndpointConsentMissing,
   AiScanEndpointIncomplete,
+  AiScanEndpointKeyRequired,
   AiScanPriceTableRequired,
   AiScanSecretsUnavailable,
 } from "./ai-scans.errors";
@@ -112,6 +113,7 @@ export class AiScanEndpointsController {
     errors: [
       AiScanEndpointAddressNotAllowed,
       AiScanEndpointIncomplete,
+      AiScanEndpointKeyRequired,
       AiScanPriceTableRequired,
       AiScanEndpointConsentMissing,
       AiScanConsentOutdated,
@@ -134,6 +136,7 @@ export class AiScanEndpointsController {
       "Check unsaved endpoint values (ADMIN): Ollama version, model tag and served context; Anthropic model lookup with the key.",
   })
   @APIDocTypedResponseDecorator(AiScanEndpointPreflight)
+  @ApiErrorDecorator({ statusCode: 400, errors: [AiScanEndpointKeyRequired] })
   @ApiErrorDecorator({ statusCode: 503, errors: [AiScanSecretsUnavailable] })
   @ApiErrorDecorator({ statusCode: 401, errors: [NotAuthenticated] })
   @ApiErrorDecorator({ statusCode: 403, errors: [NotAuthorized] })
@@ -156,6 +159,7 @@ export class AiScanEndpointsController {
     errors: [
       AiScanEndpointAddressNotAllowed,
       AiScanEndpointIncomplete,
+      AiScanEndpointKeyRequired,
       AiScanPriceTableRequired,
       AiScanEndpointConsentMissing,
       AiScanConsentOutdated,

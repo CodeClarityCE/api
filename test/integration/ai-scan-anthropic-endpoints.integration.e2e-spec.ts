@@ -283,6 +283,53 @@ describe("Anthropic AI scan endpoints (integration)", () => {
       });
     });
 
+    it("sends a stored key only to the base URL it was saved with", async () => {
+      const elsewhere = new AnthropicStub();
+      await elsewhere.start();
+      elsewhere.key = KEY;
+      try {
+        const id = await create();
+        // The form leaves the key out to keep the stored one.
+        const same = await call(
+          "POST",
+          "/verify",
+          admin,
+          body({ api_key: undefined, endpoint_id: id }),
+        );
+        expect(same.json().data).toMatchObject({ ok: true });
+
+        const moved = await call(
+          "POST",
+          "/verify",
+          admin,
+          body({
+            api_key: undefined,
+            endpoint_id: id,
+            base_url: elsewhere.url,
+          }),
+        );
+        expect(moved.statusCode).toBe(400);
+        expect(moved.json().error_code).toBe("AiScanEndpointKeyRequired");
+
+        const kept = await call("PATCH", `/${id}`, admin, {
+          base_url: elsewhere.url,
+          consent: { authorized: true, text_version: 1 },
+        });
+        expect(kept.statusCode).toBe(400);
+        expect(kept.json().error_code).toBe("AiScanEndpointKeyRequired");
+        expect(elsewhere.seenKeys).toEqual([]);
+
+        const given = await call("PATCH", `/${id}`, admin, {
+          base_url: elsewhere.url,
+          api_key: KEY,
+          consent: { authorized: true, text_version: 1 },
+        });
+        expect(given.statusCode).toBeLessThan(300);
+      } finally {
+        await elsewhere.stop();
+      }
+    });
+
     it("tests a saved endpoint with its stored key", async () => {
       const id = await create();
       const ok = await call("POST", `/${id}/test`);

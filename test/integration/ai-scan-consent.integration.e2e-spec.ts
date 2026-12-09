@@ -196,8 +196,10 @@ describe("Consent for hosted AI scan endpoints (integration)", () => {
           .model,
       ).toBe("claude-opus-5-5");
 
+      // A new base URL needs the key again.
       const moved = await call("PATCH", `/${id}`, admin, {
         base_url: `${anthropic.url}/proxy`,
+        api_key: KEY,
         consent: CONSENT,
       });
       expect(moved.statusCode).toBe(200);

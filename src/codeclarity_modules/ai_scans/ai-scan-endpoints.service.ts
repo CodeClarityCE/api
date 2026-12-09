@@ -63,6 +63,7 @@ import {
   AiScanEndpointAddressNotAllowed,
   AiScanEndpointConsentMissing,
   AiScanEndpointIncomplete,
+  AiScanEndpointKeyRequired,
   AiScanPriceTableRequired,
   AiScanSecretsUnavailable,
 } from "./ai-scans.errors";
@@ -75,6 +76,17 @@ const CHECKED_FIELDS = ["kind", "model", "base_url", "context_length"] as const;
 
 // Changing one of these on a hosted endpoint changes where code goes, so needs consent again.
 const CONSENTED_FIELDS = ["kind", "model", "base_url"] as const;
+
+// A kept key must not follow a hosted endpoint to a new base URL.
+function assertKeyStaysWithUrl(
+  endpoint: AiScanEndpoint,
+  changed: string[],
+  keyChanged: boolean,
+): void {
+  if (isHosted(endpoint) && changed.includes("base_url") && !keyChanged) {
+    throw new AiScanEndpointKeyRequired();
+  }
+}
 
 // Refuses a consent that is absent, unticked or for an older text.
 function checkConsent(consent: AiScanConsentBody | undefined): void {
@@ -341,6 +353,7 @@ export class AiScanEndpointsService {
       });
     }
     const keyChanged = body.api_key !== undefined && isHosted(endpoint);
+    assertKeyStaysWithUrl(endpoint, changed, keyChanged);
     if (keyChanged) sealKey(endpoint, body.api_key!);
     if (
       isHosted(endpoint) &&
@@ -483,10 +496,16 @@ export class AiScanEndpointsService {
         context_length: body.context_length ?? null,
       });
     }
-    const key =
-      body.api_key ?? storedKey(await this.find(orgId, body.endpoint_id!));
+    const baseUrl = body.base_url ?? ANTHROPIC_BASE_URL;
+    let key = body.api_key;
+    if (key === undefined) {
+      // The stored key only goes to the base URL it was saved with.
+      const saved = await this.find(orgId, body.endpoint_id!);
+      if (saved.base_url !== baseUrl) throw new AiScanEndpointKeyRequired();
+      key = storedKey(saved);
+    }
     return preflightAnthropic({
-      base_url: body.base_url ?? ANTHROPIC_BASE_URL,
+      base_url: baseUrl,
       model: body.model ?? ANTHROPIC_DEFAULT_MODEL,
       api_key: key,
     });
