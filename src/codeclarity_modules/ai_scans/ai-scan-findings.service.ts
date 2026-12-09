@@ -4,8 +4,25 @@ import { DataSource, Repository } from "typeorm";
 
 import { AuthenticatedUser } from "src/base_modules/auth/auth.types";
 import { MemberRole } from "src/base_modules/organizations/memberships/orgMembership.types";
-import { MembershipsRepository } from "src/base_modules/shared/repositories";
+import {
+  MembershipsRepository,
+  OrganizationsRepository,
+} from "src/base_modules/shared/repositories";
 import { expiryProblem } from "src/codeclarity_modules/exceptions/exception-expiry";
+import {
+  dueDateFor,
+  targetsOf,
+} from "src/codeclarity_modules/tickets/service-level-targets";
+import {
+  Ticket,
+  TicketPriority,
+  TicketStatus,
+  TicketType,
+} from "src/codeclarity_modules/tickets/ticket.entity";
+import {
+  TicketEvent,
+  TicketEventType,
+} from "src/codeclarity_modules/tickets/ticket-event.entity";
 import { EntityNotFound } from "src/types/error.types";
 
 import { AiScanFinding } from "./ai-scan-finding.entity";
@@ -15,6 +32,7 @@ import {
   type FindingCitation,
   type FindingRow,
   type FindingStep,
+  type LatestReview,
   parseDetail,
   toRow,
 } from "./ai-scan-finding-view";
@@ -28,6 +46,7 @@ import {
   AiScanFindingReviewBody,
   AiScanFindingReviewSource,
   AiScanFindingReviewState,
+  AiScanFindingTicketBody,
 } from "./ai-scans.types";
 
 export interface FindingReviewView {
@@ -47,6 +66,8 @@ export interface FindingPage extends FindingRow {
   citations: FindingCitation[];
   verifier: { summary: string; reason: string } | null;
   advice: FindingAdvice | null;
+  // The ticket tracking this finding, possibly made in an earlier scan.
+  ticket: { id: string; title: string; status: TicketStatus } | null;
   how_found: {
     slice: { key: string; title: string } | null;
     hypothesis: { key: string; summary: string | null; focus: string } | null;
@@ -55,6 +76,18 @@ export interface FindingPage extends FindingRow {
   };
   reviews: FindingReviewView[];
 }
+
+/** The finding's ticket, and whether this call made it. */
+export interface FindingTicket {
+  created: boolean;
+  ticket_id: string;
+}
+
+const PRIORITY_OF_SEVERITY: Record<string, TicketPriority> = {
+  critical: TicketPriority.CRITICAL,
+  high: TicketPriority.HIGH,
+  medium: TicketPriority.MEDIUM,
+};
 
 export interface FindingList {
   findings: FindingRow[];
@@ -70,6 +103,7 @@ export class AiScanFindingsService {
   constructor(
     private readonly scansService: AiScansService,
     private readonly membershipsRepository: MembershipsRepository,
+    private readonly organizationsRepository: OrganizationsRepository,
     @InjectDataSource("codeclarity") private readonly dataSource: DataSource,
     @InjectRepository(AiScanFinding, "codeclarity")
     private readonly findings: Repository<AiScanFinding>,
@@ -96,22 +130,20 @@ export class AiScanFindingsService {
     return { roots: all.filter((f) => !f.merged_into), members };
   }
 
-  // When the earlier scan each carried-over finding took its review from was started.
-  private async carriedFrom(findingIds: string[]): Promise<Map<string, Date>> {
+  // Each finding's latest review: what wrote it and the earlier scan it came from.
+  private async latestReviews(
+    findingIds: string[],
+  ): Promise<Map<string, LatestReview>> {
     if (findingIds.length === 0) return new Map();
-    const rows: { finding_id: string; carried_from_scan_on: Date }[] =
+    const rows: (LatestReview & { finding_id: string })[] =
       await this.reviews.query(
-        `SELECT DISTINCT ON ("findingId") "findingId" AS finding_id, carried_from_scan_on
+        `SELECT DISTINCT ON ("findingId") "findingId" AS finding_id, source, carried_from_scan_on
          FROM ai_scan_finding_review
          WHERE "findingId" = ANY($1)
          ORDER BY "findingId", created_on DESC`,
         [findingIds],
       );
-    return new Map(
-      rows
-        .filter((r) => r.carried_from_scan_on !== null)
-        .map((r) => [r.finding_id, r.carried_from_scan_on]),
-    );
+    return new Map(rows.map((r) => [r.finding_id, r]));
   }
 
   /** Every finding of the scan, with the keys merged into each. */
@@ -123,10 +155,10 @@ export class AiScanFindingsService {
   ): Promise<FindingList> {
     await this.scansService.get(orgId, projectId, scanId, user);
     const { roots, members } = await this.scanFindings(scanId);
-    const carried = await this.carriedFrom(roots.map((f) => f.id));
+    const latest = await this.latestReviews(roots.map((f) => f.id));
     return {
       findings: roots.map((f) =>
-        toRow(f, members.get(f.id) ?? [], carried.get(f.id) ?? null),
+        toRow(f, members.get(f.id) ?? [], latest.get(f.id) ?? null),
       ),
     };
   }
@@ -183,7 +215,7 @@ export class AiScanFindingsService {
     const root = await this.findRoot(scanId, ref);
     const finding = await this.findings.findOneOrFail({
       where: { id: root.id },
-      relations: { hypothesis: { slice: true } },
+      relations: { hypothesis: { slice: true }, ticket: true },
     });
     const members = await this.findings.find({
       where: { merged_into: { id: finding.id } },
@@ -195,7 +227,7 @@ export class AiScanFindingsService {
       ...toRow(
         finding,
         members.sort(keyOrder).map((m) => m.key),
-        reviews[0]?.carried_from_scan_on ?? null,
+        reviews[0] ?? null,
       ),
       explanation: detail.explanation,
       source_to_sink: detail.source_to_sink,
@@ -204,6 +236,13 @@ export class AiScanFindingsService {
         ? { summary: detail.verifier.summary, reason: detail.verifier.reason }
         : null,
       advice: detail.advice,
+      ticket: finding.ticket
+        ? {
+            id: finding.ticket.id,
+            title: finding.ticket.title,
+            status: finding.ticket.status,
+          }
+        : null,
       how_found: {
         slice: hypothesis?.slice
           ? { key: hypothesis.slice.key, title: hypothesis.slice.title }
@@ -279,6 +318,71 @@ export class AiScanFindingsService {
         }),
       );
       return saved.id;
+    });
+  }
+
+  /**
+   * Makes a ticket of the finding with the given description, or returns the ticket
+   * it already has, possibly from an earlier scan.
+   */
+  async createTicket(
+    orgId: string,
+    projectId: string,
+    scanId: string,
+    ref: string,
+    body: AiScanFindingTicketBody,
+    user: AuthenticatedUser,
+  ): Promise<FindingTicket> {
+    // Needs USER on the project, as reviews and remediation tickets do.
+    await this.scansService.get(orgId, projectId, scanId, user);
+    const organization =
+      await this.organizationsRepository.getOrganizationById(orgId);
+    if (!organization) throw new EntityNotFound();
+    const root = await this.findRoot(scanId, ref);
+    return this.dataSource.transaction(async (manager) => {
+      // Locks the row so two clicks make one ticket.
+      const finding = await manager.findOneOrFail(AiScanFinding, {
+        where: { id: root.id },
+        lock: { mode: "pessimistic_write" },
+        loadRelationIds: { relations: ["ticket"] },
+      });
+      const existing = finding.ticket as unknown as string | null;
+      if (existing) return { created: false, ticket_id: existing };
+      const severity = finding.severity?.toLowerCase() ?? null;
+      const now = new Date();
+      const ticket = await manager.getRepository(Ticket).save({
+        title: (finding.summary ?? `AI scan finding ${finding.key}`).slice(
+          0,
+          200,
+        ),
+        description: body.description,
+        status: TicketStatus.OPEN,
+        priority:
+          (severity ? PRIORITY_OF_SEVERITY[severity] : undefined) ??
+          TicketPriority.LOW,
+        type: TicketType.AI_FINDING,
+        ...(severity ? { severity_class: severity.toUpperCase() } : {}),
+        due_date: dueDateFor(undefined, targetsOf(organization), severity, now),
+        created_on: now,
+        project: { id: projectId },
+        organization: { id: orgId },
+        created_by: { id: user.userId },
+      } as Partial<Ticket>);
+      await manager.getRepository(TicketEvent).save({
+        ticket,
+        event_type: TicketEventType.CREATED,
+        event_data: {
+          source: "manual",
+          ai_scan_id: scanId,
+          ai_finding_key: finding.key,
+        },
+        performed_by: { id: user.userId },
+        created_on: now,
+      } as Partial<TicketEvent>);
+      await manager.update(AiScanFinding, finding.id, {
+        ticket: { id: ticket.id },
+      });
+      return { created: true, ticket_id: ticket.id };
     });
   }
 

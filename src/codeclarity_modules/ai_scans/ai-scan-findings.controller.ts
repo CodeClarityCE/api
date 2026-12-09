@@ -19,13 +19,17 @@ import {
   type FindingList,
   type FindingPage,
   type FindingReviewView,
+  type FindingTicket,
 } from "./ai-scan-findings.service";
 import {
   AiScansNotEnabled,
   InvalidReviewExpiry,
   ReviewStatementRequired,
 } from "./ai-scans.errors";
-import { AiScanFindingReviewBody } from "./ai-scans.types";
+import {
+  AiScanFindingReviewBody,
+  AiScanFindingTicketBody,
+} from "./ai-scans.types";
 
 @ApiAuthentication()
 @ApiTags("AI scans")
@@ -94,7 +98,7 @@ export class AiScanFindingsController {
 
   @ApiOperation({
     description:
-      "Review a finding: Confirmed and False positive need USER, Accepted risk needs ADMIN and an expiry.",
+      "Review a finding: Confirmed, False positive and Fixed need USER, Accepted risk needs ADMIN and an expiry.",
   })
   @APIDocCreatedResponseDecorator()
   @ApiErrorDecorator({
@@ -122,10 +126,35 @@ export class AiScanFindingsController {
     };
   }
 
+  @ApiOperation({
+    description:
+      "Make a ticket of the finding, or return the ticket it already has; later scans of the same finding keep it (preview).",
+  })
+  @Post("findings/:finding/ticket")
+  async ticket(
+    @AuthUser() user: AuthenticatedUser,
+    @Param("org_id") orgId: string,
+    @Param("project_id") projectId: string,
+    @Param("ai_scan_id") scanId: string,
+    @Param("finding") finding: string,
+    @Body() body: AiScanFindingTicketBody,
+  ): Promise<TypedResponse<FindingTicket>> {
+    return {
+      data: await this.service.createTicket(
+        orgId,
+        projectId,
+        scanId,
+        finding,
+        body,
+        user,
+      ),
+    };
+  }
+
   // Writes to the raw reply so the file downloads; errors are thrown before any header.
   @ApiOperation({
     description:
-      "The scan's findings as SARIF 2.1.0, without refuted findings and false positives; accepted risks are suppressions (preview).",
+      "The scan's findings as SARIF 2.1.0, without refuted, fixed and false positive findings; accepted risks are suppressions (preview).",
   })
   @ApiProduces("application/sarif+json")
   @Get("sarif")

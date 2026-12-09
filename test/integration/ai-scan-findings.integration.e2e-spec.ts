@@ -334,6 +334,26 @@ describe("AI scan findings (integration)", () => {
       expect(history.json().data).toHaveLength(1);
     });
 
+    it("lets a USER mark a finding fixed, with an optional note", async () => {
+      const { scan } = await seedScan([{ key: "F1" }, { key: "F2" }]);
+
+      const res = await review(scan.id, "F1", { state: "fixed" });
+      await review(scan.id, "F2", { state: "fixed", note: "Fixed in 4f2a91c" });
+
+      expect(res.statusCode).toBe(201);
+      const all = (await request("GET", `/${scan.id}/findings`)).json().data;
+      expect(
+        all.findings.map((f: { review_state: string }) => f.review_state),
+      ).toEqual(["fixed", "fixed"]);
+      const page = (await request("GET", `/${scan.id}/findings/F2`)).json()
+        .data;
+      expect(page.reviews[0]).toMatchObject({
+        state: "fixed",
+        note: "Fixed in 4f2a91c",
+        source: "user",
+      });
+    });
+
     it("needs a statement for a false positive and keeps it listed", async () => {
       const { scan } = await seedScan([{ key: "F1" }, { key: "F2" }]);
 
@@ -481,6 +501,94 @@ describe("AI scan findings (integration)", () => {
       });
     });
 
+    it("puts a finding marked fixed back to unreviewed when a later scan finds it again", async () => {
+      const earlierOn = new Date(Date.now() - 7 * day);
+      const earlier = await seedScan([{ key: "F1" }], { createdOn: earlierOn });
+      await request(
+        "POST",
+        `/${earlier.scan.id}/findings/F1/reviews`,
+        undefined,
+        { state: "fixed", note: "Fixed in 4f2a91c" },
+      );
+      const later = await seedScan([{ key: "F1" }]);
+
+      await sweep();
+
+      const row = (await request("GET", `/${later.scan.id}/findings`)).json()
+        .data.findings[0];
+      expect(row).toMatchObject({
+        key: "F1",
+        review_state: "unreviewed",
+        found_again: true,
+        is_new: false,
+      });
+      expect(new Date(row.carried_from_scan_on).getTime()).toBe(
+        earlierOn.getTime(),
+      );
+      const page = (
+        await request("GET", `/${later.scan.id}/findings/F1`)
+      ).json().data;
+      expect(page.reviews[0]).toMatchObject({
+        source: "found_again",
+        state: "unreviewed",
+        note: "Fixed in 4f2a91c",
+        author: { id: member.user.id, name: "Mem Ber" },
+      });
+      // A third scan does not say found again a second time.
+      const third = await seedScan([{ key: "F1" }]);
+      await sweep();
+      const again = (await request("GET", `/${third.scan.id}/findings`)).json()
+        .data.findings[0];
+      expect(again).toMatchObject({
+        review_state: "unreviewed",
+        found_again: false,
+      });
+    });
+
+    it("keeps the earlier finding's ticket on the same finding in a later scan", async () => {
+      const earlier = await seedScan([{ key: "F1" }], {
+        createdOn: new Date(Date.now() - 7 * day),
+      });
+      const made = (
+        await request(
+          "POST",
+          `/${earlier.scan.id}/findings/F1/ticket`,
+          undefined,
+          {
+            description: "## AI scan finding F1",
+          },
+        )
+      ).json().data;
+      const later = await seedScan([
+        { key: "F1" },
+        { key: "F2", focus: "path-traversal", file: "src/files.ts" },
+      ]);
+
+      await sweep();
+
+      const page = (
+        await request("GET", `/${later.scan.id}/findings/F1`)
+      ).json().data;
+      expect(page.ticket).toMatchObject({ id: made.ticket_id, status: "OPEN" });
+      const other = (
+        await request("GET", `/${later.scan.id}/findings/F2`)
+      ).json().data;
+      expect(other.ticket).toBeNull();
+      const ticket = (
+        await testHelper.makeAuthenticatedRequest(
+          "GET",
+          `/org/${admin.organization.id}/tickets/${made.ticket_id}`,
+          member.accessToken,
+        )
+      ).json().data;
+      // The ticket links to the finding of the latest scan.
+      expect(ticket.ai_finding).toEqual({
+        project_id: projectId,
+        ai_scan_id: later.scan.id,
+        key: "F1",
+      });
+    });
+
     it("marks a finding new when its earlier sink lines are gone", async () => {
       await seedScan([{ key: "F1" }], {
         createdOn: new Date(Date.now() - day),
@@ -547,6 +655,102 @@ describe("AI scan findings (integration)", () => {
         admin.accessToken,
       );
       expect(res.json().data).toHaveLength(0);
+    });
+  });
+
+  describe("finding ticket", () => {
+    const makeTicket = (scanId: string, key: string, token?: string) =>
+      request("POST", `/${scanId}/findings/${key}/ticket`, token, {
+        description:
+          "## AI scan finding F1: Summary of F1\n\nThe name parameter is concatenated into SQL.",
+      });
+
+    it("makes an AI finding ticket from the finding, once", async () => {
+      const { scan } = await seedScan([{ key: "F1" }]);
+
+      const first = await makeTicket(scan.id, "F1");
+      const second = await makeTicket(scan.id, "F1", admin.accessToken);
+
+      expect(first.statusCode).toBe(201);
+      const made = first.json().data;
+      expect(made.created).toBe(true);
+      expect(second.json().data).toEqual({
+        created: false,
+        ticket_id: made.ticket_id,
+      });
+      const ticket = (
+        await testHelper.makeAuthenticatedRequest(
+          "GET",
+          `/org/${admin.organization.id}/tickets/${made.ticket_id}`,
+          member.accessToken,
+        )
+      ).json().data;
+      expect(ticket).toMatchObject({
+        title: "Summary of F1",
+        type: "AI_FINDING",
+        status: "OPEN",
+        priority: "HIGH",
+        severity_class: "HIGH",
+        project_id: projectId,
+        created_by_id: member.user.id,
+        ai_finding: { project_id: projectId, ai_scan_id: scan.id, key: "F1" },
+      });
+      expect(ticket.description).toContain("concatenated into SQL");
+      const page = (await request("GET", `/${scan.id}/findings/F1`)).json()
+        .data;
+      expect(page.ticket).toEqual({
+        id: made.ticket_id,
+        title: "Summary of F1",
+        status: "OPEN",
+      });
+    });
+
+    it("makes one ticket for two clicks at once", async () => {
+      const { scan } = await seedScan([{ key: "F1" }]);
+
+      const results = await Promise.all([
+        makeTicket(scan.id, "F1"),
+        makeTicket(scan.id, "F1"),
+      ]);
+
+      const ids = new Set(results.map((r) => r.json().data.ticket_id));
+      expect(ids.size).toBe(1);
+    });
+
+    it("needs a description", async () => {
+      const { scan } = await seedScan([{ key: "F1" }]);
+      const res = await request(
+        "POST",
+        `/${scan.id}/findings/F1/ticket`,
+        undefined,
+        { description: "" },
+      );
+      expect(res.statusCode).toBe(400);
+    });
+
+    it("makes the merged finding's ticket through a member's key", async () => {
+      const { scan } = await seedScan([
+        { key: "F1" },
+        { key: "F2", mergedInto: "F1" },
+      ]);
+      const made = (await makeTicket(scan.id, "F2")).json().data;
+      const page = (await request("GET", `/${scan.id}/findings/F1`)).json()
+        .data;
+      expect(page.ticket.id).toBe(made.ticket_id);
+    });
+
+    it("refuses a user outside the organization", async () => {
+      const { scan } = await seedScan([{ key: "F1" }]);
+      const outsider = await testHelper.createTestUser({
+        email: "outsider@ai-scan-findings.test",
+        password: "OutsiderPassword123!",
+        firstName: "Out",
+        lastName: "Sider",
+        orgName: "Other Org",
+        role: MemberRole.ADMIN,
+      });
+      const res = await makeTicket(scan.id, "F1", outsider.accessToken);
+      expect([403, 404]).toContain(res.statusCode);
     });
   });
 
@@ -657,6 +861,22 @@ describe("AI scan findings (integration)", () => {
         },
       ]);
       expect(results[2]!.properties.verdict).toBeNull();
+    });
+
+    it("leaves fixed findings out", async () => {
+      const { scan } = await seedScan([
+        { key: "F1" },
+        { key: "F2", file: "src/a.ts" },
+      ]);
+      await request("POST", `/${scan.id}/findings/F2/reviews`, undefined, {
+        state: "fixed",
+      });
+      const sarif = (await request("GET", `/${scan.id}/sarif`)).json();
+      expect(
+        sarif.runs[0].results.map(
+          (r: { properties: { key: string } }) => r.properties.key,
+        ),
+      ).toEqual(["F1"]);
     });
 
     it("exports a refuted finding a person confirmed, as the default list shows it", async () => {

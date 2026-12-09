@@ -23,7 +23,7 @@ import {
 import { CodeClarityLogger } from "src/services/logger.service";
 
 import { OPEN_TICKET_STATUSES } from "../remediation-tickets.service";
-import { Ticket, TicketStatus } from "../ticket.entity";
+import { Ticket, TicketStatus, TicketType } from "../ticket.entity";
 import {
   TicketEvent,
   type TicketEventData,
@@ -199,8 +199,10 @@ export class TicketInstanceSync implements OnModuleInit {
        JOIN analysis a ON a.id = $2
        LEFT JOIN analysis s ON s.id = t."sourceAnalysisId"
        WHERE t."projectId" = $1
+         AND t.type <> $4
          AND (t.status = ANY($3) OR (${RESOLVED_BY_EXCEPTION_SQL}))`,
-      [projectId, analysisId, OPEN_TICKET_STATUSES],
+      // AI scan finding tickets track no vulnerability, so analyses never resolve them.
+      [projectId, analysisId, OPEN_TICKET_STATUSES, TicketType.AI_FINDING],
     );
     const following = tickets.filter((t) => t.follows);
     if (following.length === 0) return;

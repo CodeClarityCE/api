@@ -104,7 +104,7 @@ export class AiScanSweep
     for (const scan of scans) {
       const findings = await manager.find(AiScanFinding, {
         where: { scan: { id: scan.id } },
-        relations: { hypothesis: true, merged_into: true },
+        relations: { hypothesis: true, merged_into: true, ticket: true },
       });
       const roots = findings.filter((f) => !f.merged_into);
       const earlier = await manager.find(AiScanFinding, {
@@ -117,7 +117,7 @@ export class AiScanSweep
             created_on: LessThan(scan.created_on),
           },
         },
-        relations: { hypothesis: true, scan: true },
+        relations: { hypothesis: true, scan: true, ticket: true },
         order: { scan: { created_on: "DESC" } },
       });
       for (const finding of roots) {
@@ -143,12 +143,20 @@ export class AiScanSweep
     }
   }
 
-  // Gives a still unreviewed finding the earlier finding's review.
+  /**
+   * Gives a later finding the earlier one's ticket, and its review if still unreviewed.
+   * One marked fixed stays unreviewed, with a review saying it was found again.
+   */
   private async carryOver(
     manager: EntityManager,
     from: AiScanFinding,
     to: AiScanFinding,
   ): Promise<void> {
+    if (from.ticket && !to.ticket) {
+      await manager.update(AiScanFinding, to.id, {
+        ticket: { id: from.ticket.id },
+      });
+    }
     if (from.review_state === AiScanFindingReviewState.UNREVIEWED) return;
     if (to.review_state !== AiScanFindingReviewState.UNREVIEWED) return;
     const latest = await manager.findOne(AiScanFindingReview, {
@@ -156,18 +164,25 @@ export class AiScanSweep
       relations: { author: true },
       order: { created_on: "DESC" },
     });
-    await manager.update(AiScanFinding, to.id, {
-      review_state: from.review_state,
-      review_expires_on: from.review_expires_on,
-    });
+    const foundAgain = from.review_state === AiScanFindingReviewState.FIXED;
+    if (!foundAgain) {
+      await manager.update(AiScanFinding, to.id, {
+        review_state: from.review_state,
+        review_expires_on: from.review_expires_on,
+      });
+    }
     await manager.save(
       manager.create(AiScanFindingReview, {
         finding: { id: to.id },
-        state: from.review_state,
+        state: foundAgain
+          ? AiScanFindingReviewState.UNREVIEWED
+          : from.review_state,
         note: latest?.note ?? null,
-        expires_on: from.review_expires_on,
+        expires_on: foundAgain ? null : from.review_expires_on,
         author: latest?.author ? { id: latest.author.id } : null,
-        source: AiScanFindingReviewSource.CARRY_OVER,
+        source: foundAgain
+          ? AiScanFindingReviewSource.FOUND_AGAIN
+          : AiScanFindingReviewSource.CARRY_OVER,
         carried_from_scan_on: from.scan.created_on,
         created_on: new Date(),
       }),

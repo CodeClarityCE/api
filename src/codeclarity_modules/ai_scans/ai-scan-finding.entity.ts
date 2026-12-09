@@ -7,6 +7,8 @@ import {
   Unique,
 } from "typeorm";
 
+import type { Ticket } from "../tickets/ticket.entity";
+
 import type { AiScan } from "./ai-scan.entity";
 import type { AiScanHypothesis } from "./ai-scan-hypothesis.entity";
 import { AiScanFindingReviewState } from "./ai-scans.types";
@@ -68,6 +70,10 @@ export class AiScanFinding {
   // When an accepted risk lapses back to unreviewed.
   @Column({ type: "timestamptz", nullable: true })
   review_expires_on!: Date | null;
+
+  // The ticket tracking this finding; later scans of the same finding keep it.
+  @ManyToOne("Ticket", { nullable: true, onDelete: "SET NULL" })
+  ticket?: Relation<Ticket> | null;
 
   // True when no earlier scan of the project had this finding; null until matched.
   @Column({ type: "boolean", nullable: true })

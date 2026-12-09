@@ -12,6 +12,7 @@ import {
   Max,
   MaxLength,
   Min,
+  MinLength,
 } from "class-validator";
 
 /** Where a scan is in its life; the service moves it, the API only creates it queued. */
@@ -125,14 +126,30 @@ export enum AiScanFindingReviewState {
   CONFIRMED = "confirmed",
   FALSE_POSITIVE = "false_positive",
   ACCEPTED_RISK = "accepted_risk",
+  FIXED = "fixed",
 }
 
-/** What wrote a finding review: a person, carry-over from an earlier scan, expiry, or a checkpoint. */
+/**
+ * What wrote a finding review: a person, carry-over from an earlier scan, expiry, a checkpoint,
+ * or a later scan finding again what was marked fixed.
+ */
 export enum AiScanFindingReviewSource {
   USER = "user",
   CARRY_OVER = "carry_over",
   EXPIRY = "expiry",
   CHECKPOINT = "checkpoint",
+  FOUND_AGAIN = "found_again",
+}
+
+export class AiScanFindingTicketBody {
+  @ApiProperty({
+    description:
+      "The ticket description in Markdown, as the finding page's Copy as issue writes it.",
+  })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(100000)
+  description!: string;
 }
 
 export class AiScanFindingReviewBody {
@@ -143,7 +160,7 @@ export class AiScanFindingReviewBody {
   @ApiProperty({
     required: false,
     description:
-      "The statement; required for false_positive and accepted_risk.",
+      "The statement; required for false_positive and accepted_risk, optional for confirmed and fixed.",
   })
   @IsOptional()
   @IsString()

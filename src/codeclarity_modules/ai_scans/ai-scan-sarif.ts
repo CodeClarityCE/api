@@ -67,7 +67,7 @@ const quotes = (citations: FindingCitation[]): Record<string, unknown>[] =>
       message: { text: "Code the finding relies on" },
     }));
 
-/** A SARIF 2.1.0 log of a scan's findings, without false positives and refuted ones nobody confirmed. */
+/** A SARIF 2.1.0 log of a scan's findings, without fixed ones, false positives and refuted ones nobody confirmed. */
 export function toSarif(
   scan: { id: string; source_commit: string | null },
   items: SarifFinding[],
@@ -76,7 +76,8 @@ export function toSarif(
     ({ finding }) =>
       finding.review_state === AiScanFindingReviewState.CONFIRMED ||
       (finding.verdict !== "refuted" &&
-        finding.review_state !== AiScanFindingReviewState.FALSE_POSITIVE),
+        finding.review_state !== AiScanFindingReviewState.FALSE_POSITIVE &&
+        finding.review_state !== AiScanFindingReviewState.FIXED),
   );
   const rules = new Map<string, Record<string, unknown>>();
   const results = kept.map(({ finding, note }) => {

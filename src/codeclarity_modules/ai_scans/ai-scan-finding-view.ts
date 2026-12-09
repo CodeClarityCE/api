@@ -1,6 +1,9 @@
 import type { AiScanFinding } from "./ai-scan-finding.entity";
 import { weaknessOf } from "./ai-scan-weaknesses";
-import { AiScanFindingReviewState } from "./ai-scans.types";
+import {
+  AiScanFindingReviewSource,
+  AiScanFindingReviewState,
+} from "./ai-scans.types";
 
 export interface FindingStep {
   file: string;
@@ -56,7 +59,15 @@ export interface FindingRow {
   review_state: AiScanFindingReviewState;
   review_expires_on: Date | null;
   carried_from_scan_on: Date | null;
+  // True when this scan found again what an earlier scan's finding was marked fixed for.
+  found_again: boolean;
   is_new: boolean | null;
+}
+
+/** The finding's latest review, as its row needs it. */
+export interface LatestReview {
+  source: string;
+  carried_from_scan_on: Date | null;
 }
 
 const text = (v: unknown): string | null => (typeof v === "string" ? v : null);
@@ -136,7 +147,7 @@ export function isUnverified(finding: AiScanFinding): boolean {
 export function toRow(
   finding: AiScanFinding,
   also: string[],
-  carriedFromScanOn: Date | null,
+  latest: LatestReview | null,
 ): FindingRow {
   const detail = parseDetail(finding.detail);
   return {
@@ -159,7 +170,8 @@ export function toRow(
     overlap: detail.overlap,
     review_state: finding.review_state,
     review_expires_on: finding.review_expires_on,
-    carried_from_scan_on: carriedFromScanOn,
+    carried_from_scan_on: latest?.carried_from_scan_on ?? null,
+    found_again: latest?.source === AiScanFindingReviewSource.FOUND_AGAIN,
     is_new: finding.is_new,
   };
 }
