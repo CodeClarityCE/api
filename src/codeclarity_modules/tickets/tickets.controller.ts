@@ -44,6 +44,7 @@ import {
   RequestCredentials,
 } from "./integrations/integration-credentials";
 import { ConnectionTestResult } from "./integrations/integration-provider.interface";
+import { OAuthFlowService } from "./integrations/oauth-flow.service";
 import { TicketIntegrationService } from "./integrations/ticket-integration.service";
 import { RemediationTicketsService } from "./remediation-tickets.service";
 import { TicketPriority, TicketStatus, TicketType } from "./ticket.entity";
@@ -113,6 +114,7 @@ export class TicketsController {
   constructor(
     private readonly ticketsService: TicketsService,
     private readonly ticketIntegrationService: TicketIntegrationService,
+    private readonly oauthFlow: OAuthFlowService,
     private readonly membershipsRepository: MembershipsRepository,
   ) {}
 
@@ -507,23 +509,47 @@ export class TicketsController {
   // OAuth Endpoints
   // ============================================
 
+  @Get("integrations/clickup/oauth/redirect-uri")
+  @ApiOperation({
+    summary: "Get the redirect URL to register in the ClickUp OAuth app",
+  })
+  @ApiParam({ name: "org_id", description: "Organization ID" })
+  @ApiResponse({ status: 200, description: "This instance's callback page" })
+  async getClickUpOAuthRedirectUri(
+    @AuthUser() user: AuthenticatedUser,
+    @Param("org_id") org_id: string,
+  ): Promise<TypedResponse<{ redirect_uri: string }>> {
+    await this.requireAdmin(org_id, user);
+    return {
+      data: {
+        redirect_uri: this.oauthFlow.redirectUri(
+          ExternalTicketProvider.CLICKUP,
+        ),
+      },
+    };
+  }
+
   @Get("integrations/clickup/oauth/url")
   @ApiOperation({ summary: "Get ClickUp OAuth authorization URL" })
   @ApiParam({ name: "org_id", description: "Organization ID" })
-  @ApiQuery({ name: "redirect_uri", description: "OAuth redirect URI" })
-  @ApiResponse({ status: 200, description: "OAuth URL generated successfully" })
+  @ApiResponse({
+    status: 200,
+    description:
+      "OAuth URL, the one-time state it carries and this instance's redirect URL",
+  })
   async getClickUpOAuthUrl(
     @AuthUser() user: AuthenticatedUser,
     @Param("org_id") org_id: string,
-    @Query("redirect_uri") redirect_uri: string,
-  ): Promise<TypedResponse<{ url: string }>> {
+  ): Promise<
+    TypedResponse<{ url: string; state: string; redirect_uri: string }>
+  > {
     await this.requireAdmin(org_id, user);
-    const url = this.ticketIntegrationService.getOAuthUrl(
+    const data = await this.oauthFlow.start(
       ExternalTicketProvider.CLICKUP,
-      redirect_uri,
       org_id,
+      user.userId,
     );
-    return { data: { url } };
+    return { data };
   }
 
   @Post("integrations/clickup/oauth/callback")
@@ -539,10 +565,12 @@ export class TicketsController {
     @Body() body: ClickUpOAuthCallbackBody,
   ): Promise<TypedResponse<{ access_token: string }>> {
     await this.requireAdmin(org_id, user);
-    const tokens = await this.ticketIntegrationService.exchangeOAuthCode(
+    const tokens = await this.oauthFlow.finish(
       ExternalTicketProvider.CLICKUP,
+      org_id,
+      user.userId,
       body.code,
-      body.redirect_uri,
+      body.state,
     );
     return { data: { access_token: tokens.access_token } };
   }

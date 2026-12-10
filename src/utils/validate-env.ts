@@ -7,6 +7,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  IsUrl,
   validateSync,
   ValidationError,
 } from "class-validator";
@@ -154,9 +155,13 @@ class EnvironmentVariables {
   COOKIE_SECRET!: string;
 
   /**
-   * The hostname or IP address of the web server.
+   * The web app's public URL, with scheme and no path, such as https://codeclarity.example.
    */
-  @IsNotEmpty()
+  @IsUrl({
+    protocols: ["http", "https"],
+    require_protocol: true,
+    require_tld: false,
+  })
   WEB_HOST!: string;
 
   /**
