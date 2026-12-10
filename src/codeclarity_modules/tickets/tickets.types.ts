@@ -195,10 +195,10 @@ export class ClickUpOAuthCallbackBody {
   @IsNotEmpty()
   code!: string;
 
-  @ApiProperty({ description: "Redirect URI used to get the code" })
+  @ApiProperty({ description: "State ClickUp sent back with the code" })
   @IsString()
   @IsNotEmpty()
-  redirect_uri!: string;
+  state!: string;
 }
 
 /** Names one remediation of the project's current analysis to track in a ticket. */
