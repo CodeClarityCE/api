@@ -25,6 +25,7 @@ import {
   UsersRepository,
 } from "../../src/base_modules/shared/repositories";
 import { User } from "../../src/base_modules/users/users.entity";
+import { ValidationFailed } from "../../src/types/error.types";
 import {
   closeScratchDatabase,
   openScratchDatabase,
@@ -210,7 +211,10 @@ describe("AnalysesService.create against Postgres", () => {
       `SELECT config FROM analysis WHERE id = $1`,
       [analysisId],
     );
-    expect(row.config).toEqual({ "vuln-finder": {} });
+    expect(row.config).toEqual({
+      "js-sbom": { project: `${orgId}/projects/${projectId}/main` },
+      "vuln-finder": {},
+    });
     expect(publisher.published.map((m) => m.analysis_id)).toEqual([analysisId]);
   });
 
@@ -288,5 +292,141 @@ describe("AnalysesService.create against Postgres", () => {
       ["vuln-finder", "license-finder"],
       ["js-checker"],
     ]);
+  });
+
+  describe("source folder", () => {
+    const COMMIT = "0123456789abcdef0123456789abcdef01234567";
+    const other = "00000000-0000-4000-8000-000000000001";
+
+    async function storedConfig(
+      id: string,
+    ): Promise<Record<string, Record<string, unknown>>> {
+      const analysis = await dataSource
+        .getRepository(Analysis)
+        .findOneByOrFail({ id });
+      return analysis.config;
+    }
+
+    function create(
+      project: unknown,
+      overrides: Partial<ReturnType<typeof body>> = {},
+    ): Promise<string> {
+      const entry = project === undefined ? {} : { project };
+      return service.create(
+        orgId,
+        projectId,
+        {
+          ...body(),
+          config: {
+            "js-sbom": { branch: "main", ...entry },
+            codeql: { language: "go", ...entry },
+          },
+          ...overrides,
+        },
+        user,
+      );
+    }
+
+    it.each<[string, (org: string, project: string) => unknown]>([
+      ["its own folder", (org, project) => `${org}/projects/${project}/main`],
+      ["no folder", () => undefined],
+      ["another organization", () => `${other}/projects/${other}/main`],
+      ["another project", (org) => `${org}/projects/${other}/main`],
+      [
+        "a project with the same prefix",
+        (org, project) => `${org}/projects/${project}-2/main`,
+      ],
+      ["a parent folder", (org) => `${org}/projects/../../${other}`],
+      ["only a parent folder", () => ".."],
+      ["an absolute path", () => `/private/${other}/projects/${other}/main`],
+      ["another branch", (org, project) => `${org}/projects/${project}/dev`],
+      ["a value that is not text", () => ({ folder: ".." })],
+    ])("stores the project's own folder when sent %s", async (_name, sent) => {
+      const config = await storedConfig(await create(sent(orgId, projectId)));
+
+      const project = `${orgId}/projects/${projectId}/main`;
+      expect(config).toEqual({
+        "js-sbom": { branch: "main", project },
+        codeql: { language: "go", project },
+      });
+    });
+
+    it("keeps the folder of the analysis's own commit", async () => {
+      const project = `${orgId}/projects/${projectId}/${COMMIT}`;
+
+      const config = await storedConfig(
+        await create(project, { commit_hash: COMMIT }),
+      );
+
+      expect(config["js-sbom"]).toEqual({ branch: "main", project });
+    });
+
+    it("ignores a commit that is not a commit id", async () => {
+      const commit_hash = `../../../${other}`;
+
+      const config = await storedConfig(
+        await create(`${orgId}/projects/${projectId}/${commit_hash}`, {
+          commit_hash,
+        }),
+      );
+
+      expect(config["js-sbom"]?.["project"]).toBe(
+        `${orgId}/projects/${projectId}/main`,
+      );
+    });
+
+    it.each([`../../../${other}/projects/${other}/main`, "..", "a/../../b"])(
+      "refuses the branch %s",
+      async (branch) => {
+        await expect(
+          create(undefined, { branch, commit_hash: COMMIT }),
+        ).rejects.toBeInstanceOf(ValidationFailed);
+        expect(await dataSource.getRepository(Analysis).count()).toBe(0);
+      },
+    );
+
+    it("corrects a stored folder when the analysis is repeated", async () => {
+      const id = await create(undefined);
+      await storeForeignFolder(id);
+
+      const repeated = await service.reanalyse(orgId, projectId, user);
+
+      expect((await storedConfig(repeated))["js-sbom"]?.["project"]).toBe(
+        `${orgId}/projects/${projectId}/main`,
+      );
+    });
+
+    it("corrects a stored folder when the schedule is updated", async () => {
+      const id = await create(undefined, { schedule_type: "daily" });
+      await storeForeignFolder(id);
+
+      await service.updateSchedule(
+        orgId,
+        projectId,
+        id,
+        {
+          schedule_type: "weekly",
+          next_scheduled_run: new Date().toISOString(),
+          is_active: true,
+        },
+        user,
+      );
+
+      expect((await storedConfig(id))["js-sbom"]).toEqual({
+        branch: "main",
+        project: `${orgId}/projects/${projectId}/main`,
+      });
+    });
+
+    async function storeForeignFolder(id: string): Promise<void> {
+      await dataSource.getRepository(Analysis).update(id, {
+        config: {
+          "js-sbom": {
+            branch: "main",
+            project: `${other}/projects/${other}/main`,
+          },
+        },
+      });
+    }
   });
 });

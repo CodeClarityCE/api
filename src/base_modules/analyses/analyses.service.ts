@@ -55,6 +55,7 @@ import {
 import { AnalysesRepository, AnalysisWrites } from "./analyses.repository";
 import { analysisOutcome } from "./analysis-outcome";
 import { AnalysisPublisher } from "./analysis-publisher";
+import { withSourceFolder } from "./source-folder";
 
 /** Configuration option for an analyzer step */
 interface AnalyzerStepConfigOption {
@@ -231,10 +232,20 @@ export class AnalysesService {
 
     dropRetiredConfig(analysisData.config);
 
-    // Merge user-provided configuration with default or existing configuration
-    for (const [pluginName, pluginConfig] of Object.entries(
+    // The server names the source folder, whatever the client sent
+    const requestedConfig = withSourceFolder(
       analysisData.config,
-    )) {
+      applicableSteps.flat().map((step) => step.name),
+      {
+        organizationId: organization.id,
+        projectId: project.id,
+        branch: analysisData.branch,
+        commitHash: analysisData.commit_hash,
+      },
+    );
+
+    // Merge user-provided configuration with default or existing configuration
+    for (const [pluginName, pluginConfig] of Object.entries(requestedConfig)) {
       for (const [key, value] of Object.entries(pluginConfig)) {
         config[pluginName] ??= {};
         config[pluginName][key] = value;
@@ -260,7 +271,7 @@ export class AnalysesService {
     const analysis = new Analysis();
     analysis.status = AnalysisStatus.REQUESTED;
     analysis.stage = 0;
-    analysis.config = analysisData.config;
+    analysis.config = requestedConfig;
     analysis.steps = stages;
     if (analysisData.tag !== undefined) {
       analysis.tag = analysisData.tag;
@@ -795,6 +806,21 @@ export class AnalysesService {
 
     // Get the analysis and update scheduling fields
     const analysis = await this.analysesRepository.getAnalysisById(analysisId);
+    const organization =
+      await this.organizationsRepository.getOrganizationById(orgId);
+    const project = await this.projectsRepository.getProjectById(projectId);
+
+    // Scheduled runs copy this config, so it must name the project's own source folder
+    analysis.config = withSourceFolder(
+      analysis.config,
+      analysis.steps.flat().map((step) => step.Name),
+      {
+        organizationId: organization.id,
+        projectId: project.id,
+        branch: analysis.branch,
+        commitHash: analysis.commit_hash,
+      },
+    );
 
     analysis.schedule_type =
       (scheduleData.schedule_type as Analysis["schedule_type"]) ?? "once";
