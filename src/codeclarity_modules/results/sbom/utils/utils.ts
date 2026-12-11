@@ -241,7 +241,7 @@ export class SbomUtilsService {
     workspace: string,
     pluginResults: { plugin: string; sbom: SBOMOutput; ecosystem: string }[],
   ): WorkSpaceData {
-    const mergedDependencies: Record<string, Record<string, Dependency>> = {};
+    const mergedDependencies = new Map<string, Map<string, Dependency>>();
     const mergedStartDependencies: WorkSpaceDependency[] = [];
     const mergedStartDevDependencies: WorkSpaceDependency[] = [];
 
@@ -253,7 +253,9 @@ export class SbomUtilsService {
       for (const [depName, versions] of Object.entries(
         workspaceData.dependencies || {},
       )) {
-        mergedDependencies[depName] ??= {};
+        const mergedVersions =
+          mergedDependencies.get(depName) ?? new Map<string, Dependency>();
+        mergedDependencies.set(depName, mergedVersions);
 
         for (const [version, dependency] of Object.entries(versions)) {
           // Add ecosystem and source plugin information
@@ -264,7 +266,7 @@ export class SbomUtilsService {
             package_manager: sbom.analysis_info.package_manager,
           };
 
-          mergedDependencies[depName][version] = enhancedDependency;
+          mergedVersions.set(version, enhancedDependency);
         }
       }
 
@@ -291,7 +293,12 @@ export class SbomUtilsService {
     }
 
     return {
-      dependencies: mergedDependencies,
+      dependencies: Object.fromEntries(
+        [...mergedDependencies].map(([depName, versions]) => [
+          depName,
+          Object.fromEntries(versions),
+        ]),
+      ),
       start: startObj,
     };
   }

@@ -811,6 +811,50 @@ describe("SbomUtilsService", () => {
       expect(composer.package_manager).toBe("COMPOSER");
       expect(npm.package_manager).toBe("NPM");
     });
+
+    it.each(["constructor", "toString", "__proto__", "lodash"])(
+      "keeps every version of a package named %s",
+      async (name) => {
+        const [first, second] = ["9.9.1-probe", "9.9.2-probe"];
+        resultRepository.find.mockResolvedValue([
+          {
+            ...createMockResult(sbomWith(name, first, "NPM")),
+            plugin: "js-sbom",
+          },
+          {
+            ...createMockResult(sbomWith(name, second, "COMPOSER")),
+            plugin: "php-sbom",
+          },
+        ] as Result[]);
+        const shared: object[] = [
+          Object,
+          Object.prototype,
+          Object.prototype.toString,
+        ];
+
+        try {
+          const { mergedSbom } =
+            await service.getMergedSbomResults(mockAnalysisId);
+
+          const merged = JSON.stringify(
+            mergedSbom.workspaces["."]!.dependencies,
+          );
+          const entries = Object.entries(JSON.parse(merged) as object);
+          expect(entries).toHaveLength(1);
+          expect(entries[0]![0]).toBe(name);
+          expect(Object.keys(entries[0]![1] as object)).toEqual([
+            first,
+            second,
+          ]);
+          expect(shared.filter((o) => Object.hasOwn(o, first))).toHaveLength(0);
+        } finally {
+          for (const holder of shared) {
+            Reflect.deleteProperty(holder, first);
+            Reflect.deleteProperty(holder, second);
+          }
+        }
+      },
+    );
   });
 
   describe("error handling", () => {
