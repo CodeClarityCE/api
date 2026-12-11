@@ -162,7 +162,16 @@ export class TicketIntegrationService {
     let mergedConfig = config;
     if (integrationConfig) {
       const newValues = Object.fromEntries(
-        Object.entries(config).filter(([, v]) => v !== undefined && v !== ""),
+        Object.entries(config).filter(
+          ([name, v]) =>
+            v !== undefined &&
+            v !== "" &&
+            // A null setting clears it, but a null credential is none.
+            !(
+              v === null &&
+              (CREDENTIAL_FIELDS as readonly string[]).includes(name)
+            ),
+        ),
       );
       // A new credential replaces every stored one, which are then not even decrypted.
       const replaced = CREDENTIAL_FIELDS.some((field) => field in newValues);

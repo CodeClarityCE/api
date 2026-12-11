@@ -420,6 +420,32 @@ describe("Ticket integrations (e2e)", () => {
       expect(test.json().data.success).toBe(true);
     });
 
+    it("keeps the stored token when the other credentials are sent as null", async () => {
+      const save = (body: object): Promise<any> =>
+        testHelper.makeAuthenticatedRequest(
+          "POST",
+          `${base}/clickup`,
+          user.accessToken,
+          { auth_method: "OAUTH", ...body },
+        );
+      await save({ access_token: GOOD_KEY, list_id: "l1", folder_id: "f1" });
+
+      const response = await save({
+        api_key: null,
+        refresh_token: null,
+        folder_id: null,
+        list_id: "l2",
+      });
+
+      expect(response.statusCode).toBeLessThan(300);
+      const [row] = await testHelper
+        .getDataSource()
+        .query(`SELECT settings, secrets FROM ticket_integration_config`);
+      expect(Object.keys(row.secrets)).toEqual(["access_token"]);
+      // A setting sent as null is still cleared.
+      expect(row.settings).toMatchObject({ list_id: "l2", folder_id: null });
+    });
+
     it("with another encryption key, answers 503 until the key is entered again", async () => {
       const savedKey = process.env["SECRETS_ENCRYPTION_KEY"];
       // Made up, and built at run time so the secret scan skips it.
