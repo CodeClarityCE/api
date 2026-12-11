@@ -89,8 +89,6 @@ afterAll(async () => {
 describe.each(["constructor", "toString", "__proto__", "lodash"])(
   "Results with a package, workspace and license named %s (e2e)",
   (name) => {
-    // Responses do not return these names as object keys yet
-    const itAsKey = ["constructor", "__proto__"].includes(name) ? it.skip : it;
     let user: TestUser;
     let project: string;
     let base: string;
@@ -226,7 +224,7 @@ describe.each(["constructor", "toString", "__proto__", "lodash"])(
       });
     });
 
-    itAsKey("names the package manager of each workspace", async () => {
+    it("names the package manager of each workspace", async () => {
       const { data } = await get(`${base}/sbom/workspaces`);
 
       expect([...data.workspaces].sort()).toEqual([".", name].sort());
@@ -275,7 +273,7 @@ describe.each(["constructor", "toString", "__proto__", "lodash"])(
       );
     });
 
-    itAsKey("counts the license on the dashboard", async () => {
+    it("counts the license on the dashboard", async () => {
       const { data } = await get(
         `/org/${user.organization.id}/dashboard/overall_license_dist`,
       );
