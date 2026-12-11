@@ -35,6 +35,7 @@ describe("OrganizationsService.deleteOrg", () => {
           calls.push("commit");
           return result;
         }),
+        lockOrganization: jest.fn(record("lockOrganization")),
         deleteOrganization: jest.fn(record("deleteOrganization")),
       },
       teardown: {
@@ -59,6 +60,7 @@ describe("OrganizationsService.deleteOrg", () => {
     await service.deleteOrg("org-id", user);
 
     expect(calls).toEqual([
+      "lockOrganization",
       "deleteContents",
       "removeMemberships",
       "deleteOrganization",

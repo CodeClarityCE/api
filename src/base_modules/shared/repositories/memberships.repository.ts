@@ -105,13 +105,18 @@ export class MembershipsRepository {
 
   /**
    * Retrieve the membership role of a user in a specific organization.
+   * @param manager Reads in the caller's transaction when given.
    * @throws {EntityNotFound} If no membership exists for the given user in the organization.
    */
   async getMembershipRole(
     orgId: string,
     userId: string,
+    manager?: EntityManager,
   ): Promise<OrganizationMemberships> {
-    const membership = await this.membershipRepository.findOne({
+    const repo =
+      manager?.getRepository(OrganizationMemberships) ??
+      this.membershipRepository;
+    const membership = await repo.findOne({
       relations: { organization: true },
       where: {
         organization: { id: orgId },
@@ -129,16 +134,19 @@ export class MembershipsRepository {
 
   /**
    * Check if a user has the required role in an organization.
+   * @param manager Reads in the caller's transaction when given.
    * @throws {NotAuthorized} If the user does not have the required role or is not a member.
    */
   async hasRequiredRole(
     organizationId: string,
     userId: string,
     requiredRole: MemberRole,
+    manager?: EntityManager,
   ): Promise<void> {
     try {
-      const memberRole = (await this.getMembershipRole(organizationId, userId))
-        .role;
+      const memberRole = (
+        await this.getMembershipRole(organizationId, userId, manager)
+      ).role;
 
       if (isMemberRoleLessThan(memberRole, requiredRole)) {
         throw new NotAuthorized();
