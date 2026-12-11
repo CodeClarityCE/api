@@ -17,7 +17,10 @@ import { MemberRole } from "../../src/base_modules/organizations/memberships/org
 import { Organization } from "../../src/base_modules/organizations/organization.entity";
 import { type PluginAvailabilityService } from "../../src/base_modules/plugin-availability/plugin-availability.service";
 import type { PluginsRepository } from "../../src/base_modules/plugins/plugin.repository";
-import { Project } from "../../src/base_modules/projects/project.entity";
+import {
+  IntegrationProvider,
+  Project,
+} from "../../src/base_modules/projects/project.entity";
 import {
   MembershipsRepository,
   OrganizationsRepository,
@@ -328,20 +331,17 @@ describe("AnalysesService.create against Postgres", () => {
     }
 
     it.each<[string, (org: string, project: string) => unknown]>([
-      ["its own folder", (org, project) => `${org}/projects/${project}/main`],
+      ["the same folder", (org, project) => `${org}/projects/${project}/main`],
       ["no folder", () => undefined],
-      ["another organization", () => `${other}/projects/${other}/main`],
-      ["another project", (org) => `${org}/projects/${other}/main`],
-      [
-        "a project with the same prefix",
-        (org, project) => `${org}/projects/${project}-2/main`,
-      ],
-      ["a parent folder", (org) => `${org}/projects/../../${other}`],
-      ["only a parent folder", () => ".."],
-      ["an absolute path", () => `/private/${other}/projects/${other}/main`],
+      ["an unrelated folder", () => `${other}/projects/${other}/main`],
+      ["a folder of another id", (org) => `${org}/projects/${other}/main`],
+      ["a longer id", (org, project) => `${org}/projects/${project}-2/main`],
+      ["a relative folder", (org) => `${org}/projects/../../${other}`],
+      ["only dots", () => ".."],
+      ["a full path", () => `/private/${other}/projects/${other}/main`],
       ["another branch", (org, project) => `${org}/projects/${project}/dev`],
       ["a value that is not text", () => ({ folder: ".." })],
-    ])("stores the project's own folder when sent %s", async (_name, sent) => {
+    ])("stores the branch folder when sent %s", async (_name, sent) => {
       const config = await storedConfig(await create(sent(orgId, projectId)));
 
       const project = `${orgId}/projects/${projectId}/main`;
@@ -351,23 +351,51 @@ describe("AnalysesService.create against Postgres", () => {
       });
     });
 
-    it("keeps the folder of the analysis's own commit", async () => {
-      const project = `${orgId}/projects/${projectId}/${COMMIT}`;
-
+    it.each<[string, () => unknown]>([
+      ["nothing", () => undefined],
+      ["the branch folder", () => `${orgId}/projects/${projectId}/main`],
+      ["the commit folder", () => `${orgId}/projects/${projectId}/${COMMIT}`],
+      ["an unrelated folder", () => `${other}/projects/${other}/${COMMIT}`],
+    ])("stores the commit folder when sent %s", async (_name, sent) => {
       const config = await storedConfig(
-        await create(project, { commit_hash: COMMIT }),
+        await create(sent(), { commit_hash: COMMIT }),
       );
 
-      expect(config["js-sbom"]).toEqual({ branch: "main", project });
+      const project = `${orgId}/projects/${projectId}/${COMMIT}`;
+      expect(config).toEqual({
+        "js-sbom": { branch: "main", project },
+        codeql: { language: "go", project },
+      });
     });
 
-    it("ignores a commit that is not a commit id", async () => {
-      const commit_hash = `../../../${other}`;
+    // The same values as the downloader's revision check
+    it.each([
+      ["ABCDEF01", "ABCDEF01"],
+      ["abcd", "abcd"],
+      ["a".repeat(64), "a".repeat(64)],
+      ["abc", "main"],
+      ["v1.0.0", "main"],
+      [" ", "main"],
+      [" abcd", "main"],
+      ["abcd\n", "main"],
+      ["../../x", "main"],
+    ])("names the folder of commit %j %s", async (commit_hash, folder) => {
+      const config = await storedConfig(
+        await create(undefined, { commit_hash }),
+      );
+
+      expect(config["js-sbom"]?.["project"]).toBe(
+        `${orgId}/projects/${projectId}/${folder}`,
+      );
+    });
+
+    it("uses the branch folder of an upload that names a commit", async () => {
+      await dataSource
+        .getRepository(Project)
+        .update(projectId, { type: IntegrationProvider.FILE });
 
       const config = await storedConfig(
-        await create(`${orgId}/projects/${projectId}/${commit_hash}`, {
-          commit_hash,
-        }),
+        await create(undefined, { commit_hash: COMMIT }),
       );
 
       expect(config["js-sbom"]?.["project"]).toBe(
@@ -387,7 +415,7 @@ describe("AnalysesService.create against Postgres", () => {
 
     it("corrects a stored folder when the analysis is repeated", async () => {
       const id = await create(undefined);
-      await storeForeignFolder(id);
+      await storeFolder(id);
 
       const repeated = await service.reanalyse(orgId, projectId, user);
 
@@ -397,8 +425,11 @@ describe("AnalysesService.create against Postgres", () => {
     });
 
     it("corrects a stored folder when the schedule is updated", async () => {
-      const id = await create(undefined, { schedule_type: "daily" });
-      await storeForeignFolder(id);
+      const id = await create(undefined, {
+        schedule_type: "daily",
+        commit_hash: COMMIT,
+      });
+      await storeFolder(id);
 
       await service.updateSchedule(
         orgId,
@@ -414,11 +445,11 @@ describe("AnalysesService.create against Postgres", () => {
 
       expect((await storedConfig(id))["js-sbom"]).toEqual({
         branch: "main",
-        project: `${orgId}/projects/${projectId}/main`,
+        project: `${orgId}/projects/${projectId}/${COMMIT}`,
       });
     });
 
-    async function storeForeignFolder(id: string): Promise<void> {
+    async function storeFolder(id: string): Promise<void> {
       await dataSource.getRepository(Analysis).update(id, {
         config: {
           "js-sbom": {

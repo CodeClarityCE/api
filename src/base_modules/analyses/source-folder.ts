@@ -8,10 +8,12 @@ export interface AnalysisSource {
   projectId: string;
   branch: string;
   commitHash?: string | undefined;
+  /** Whether the source was uploaded rather than cloned. */
+  uploaded: boolean;
 }
 
-// The commit ids the downloader accepts
-const COMMIT_ID = /^[0-9a-f]{4,64}$/i;
+// The commit ids the downloader accepts. It names the folder in the letter case sent.
+const COMMIT_ID = /^[0-9a-fA-F]{4,64}$/;
 
 /** Whether a plugin reads the source folder named in its config. */
 function readsSource(plugin: string): boolean {
@@ -20,7 +22,8 @@ function readsSource(plugin: string): boolean {
 
 /**
  * Returns the config with every `project` set to the analysis's own source folder.
- * A sent value only chooses between the branch folder and the analysis's own commit folder.
+ * That is the folder the downloader fills: the commit's if one is set, else the branch's.
+ * An upload always uses its branch folder.
  * @param config The config as sent or stored
  * @param plugins The plugins the analysis runs
  * @param source The analysis's own organization, project, branch and commit
@@ -31,7 +34,7 @@ export function withSourceFolder(
   plugins: string[],
   source: AnalysisSource,
 ): AnalysisConfig {
-  const { organizationId, projectId, commitHash } = source;
+  const { organizationId, projectId, commitHash, uploaded } = source;
   // The downloader extracts an upload without a branch into "main"
   const branch = source.branch || "main";
   if (branch.split("/").some((part) => part === "." || part === "..")) {
@@ -42,12 +45,9 @@ export function withSourceFolder(
       },
     ]);
   }
-  const projectFolder = `${organizationId}/projects/${projectId}`;
-  const branchFolder = `${projectFolder}/${branch}`;
-  const commitFolder =
-    commitHash && COMMIT_ID.test(commitHash)
-      ? `${projectFolder}/${commitHash}`
-      : branchFolder;
+  const folder =
+    !uploaded && commitHash && COMMIT_ID.test(commitHash) ? commitHash : branch;
+  const project = `${organizationId}/projects/${projectId}/${folder}`;
 
   const result = new Map(Object.entries(config));
   for (const plugin of plugins.filter(readsSource)) {
@@ -56,8 +56,6 @@ export function withSourceFolder(
   for (const [plugin, options] of result) {
     if (typeof options !== "object" || options === null) continue;
     if (!readsSource(plugin) && !Object.hasOwn(options, "project")) continue;
-    const project =
-      options["project"] === commitFolder ? commitFolder : branchFolder;
     result.set(plugin, { ...options, project });
   }
   return Object.fromEntries(result);

@@ -18,6 +18,7 @@ import {
 } from "src/base_modules/organizations/log/organizationLogger.service";
 import { ActionType } from "src/base_modules/organizations/log/orgAuditLog.types";
 import { MemberRole } from "src/base_modules/organizations/memberships/orgMembership.types";
+import { IntegrationProvider } from "src/base_modules/projects/project.entity";
 import {
   BatchItemResult,
   BatchResponse,
@@ -235,6 +236,7 @@ export class AnalysesService {
         projectId: project.id,
         branch: analysisData.branch,
         commitHash: analysisData.commit_hash,
+        uploaded: project.type === IntegrationProvider.FILE,
       },
     );
 
@@ -799,6 +801,7 @@ export class AnalysesService {
         projectId: project.id,
         branch: analysis.branch,
         commitHash: analysis.commit_hash,
+        uploaded: project.type === IntegrationProvider.FILE,
       },
     );
 
