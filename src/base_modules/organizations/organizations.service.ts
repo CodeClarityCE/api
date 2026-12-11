@@ -35,6 +35,7 @@ import {
   type ServiceLevelTargetDays,
 } from "src/codeclarity_modules/tickets/service-level-targets";
 import {
+  CannotLeaveAsOwner,
   CannotRevokeOwnMembership,
   EntityNotFound,
   FailedToSendOrganizationInviteEmail,
@@ -670,7 +671,7 @@ export class OrganizationsService {
    * Leave an organization
    * @throws {NotAuthorized}
    * @throws {PersonalOrgCannotBeModified} A user cannot leave a personal organization
-   * @throws {CannotLeaveAsLastOwner} A user cannot leave as the owner of an org. Instead they must delete the org instead.
+   * @throws {CannotLeaveAsOwner} The last owner cannot leave; they must delete the organization instead
    * @throws {EntityNotFound} In case the organization no longer exists
    *
    * @param orgId The id of the organization
@@ -684,7 +685,31 @@ export class OrganizationsService {
     );
     const leaver = await this.usersRepository.getUserById(user.userId, {});
 
-    await this.membershipsRepository.leaveOrganization(user.userId, orgId);
+    await this.organizationsRepository.runInTransaction(async (manager) => {
+      // Members leaving at the same time wait here, so each sees the owners left.
+      const org = await this.organizationsRepository.lockOrganization(
+        orgId,
+        manager,
+      );
+      if (org.personal) {
+        throw new PersonalOrgCannotBeModified();
+      }
+
+      const ownerIds = await this.membershipsRepository.getOwnerIds(
+        orgId,
+        manager,
+      );
+      const isOwner = ownerIds.includes(user.userId);
+      if (isOwner && ownerIds.every((id) => id === user.userId)) {
+        throw new CannotLeaveAsOwner();
+      }
+
+      await this.membershipsRepository.leaveOrganization(
+        user.userId,
+        orgId,
+        manager,
+      );
+    });
 
     await this.organizationLoggerService.addAuditLog(
       ActionType.OrganizationUserLeft,

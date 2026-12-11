@@ -68,19 +68,38 @@ export class MembershipsRepository {
   }
 
   /**
+   * Ids of the users who own an organization, read in the caller's transaction.
+   */
+  async getOwnerIds(
+    organizationId: string,
+    manager: EntityManager,
+  ): Promise<string[]> {
+    const owners = await manager.getRepository(OrganizationMemberships).find({
+      where: { organization: { id: organizationId }, role: MemberRole.OWNER },
+      relations: { user: true },
+    });
+    return owners.map((membership) => membership.user.id);
+  }
+
+  /**
    * Remove a user's membership in a specific organization.
+   * @param manager Runs the removal in the caller's transaction when given.
    */
   async leaveOrganization(
     userId: string,
     organizationId: string,
+    manager?: EntityManager,
   ): Promise<string> {
-    const memberships = await this.membershipRepository.find({
+    const repo =
+      manager?.getRepository(OrganizationMemberships) ??
+      this.membershipRepository;
+    const memberships = await repo.find({
       where: {
         user: { id: userId },
         organization: { id: organizationId },
       },
     });
-    await this.membershipRepository.remove(memberships);
+    await repo.remove(memberships);
     return "User has left the organization. Membership removed successfully.";
   }
 

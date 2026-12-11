@@ -37,6 +37,26 @@ export class OrganizationsRepository {
   }
 
   /**
+   * Retrieve an organization and lock its row until the caller's transaction ends.
+   * @throws {EntityNotFound} If no organization with the given ID exists.
+   */
+  async lockOrganization(
+    orgId: string,
+    manager: EntityManager,
+  ): Promise<Organization> {
+    const organization = await manager.getRepository(Organization).findOne({
+      where: { id: orgId },
+      lock: { mode: "pessimistic_write" },
+    });
+
+    if (!organization) {
+      throw new EntityNotFound();
+    }
+
+    return organization;
+  }
+
+  /**
    * Delete an organization by its ID.
    * @param manager Runs the delete in the caller's transaction when given.
    */

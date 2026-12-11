@@ -10,7 +10,7 @@ import {
   Post,
   Query,
 } from "@nestjs/common";
-import { ApiQuery, ApiTags } from "@nestjs/swagger";
+import { ApiOperation, ApiQuery, ApiTags } from "@nestjs/swagger";
 
 import { AuthenticatedUser } from "src/base_modules/auth/auth.types";
 import {
@@ -142,6 +142,10 @@ export class OrganizationsController {
   }
 
   @ApiTags("Organizations")
+  @ApiOperation({
+    description:
+      "Leave an organization. The last owner cannot leave, and nobody can leave a personal organization.",
+  })
   @APIDocNoDataResponseDecorator()
   @ApiErrorDecorator({ statusCode: 401, errors: [NotAuthenticated] })
   @ApiErrorDecorator({ statusCode: 403, errors: [NotAuthorized] })
