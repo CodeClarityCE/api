@@ -100,6 +100,10 @@ export class UsersService {
     orgId: string,
     authenticatedUser: AuthenticatedUser,
   ): Promise<void> {
+    if (userId !== authenticatedUser.userId) {
+      throw new NotAuthorized();
+    }
+
     await this.membershipsRepository.hasRequiredRole(
       orgId,
       authenticatedUser.userId,
@@ -115,10 +119,6 @@ export class UsersService {
         default: true,
       },
     );
-
-    // if (user.id !== organization.created_by?.id) {
-    //     throw new NotAuthorized('The user is not the owner of the organization');
-    // }
 
     organization.default.push(user);
 

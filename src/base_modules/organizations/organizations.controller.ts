@@ -10,7 +10,7 @@ import {
   Post,
   Query,
 } from "@nestjs/common";
-import { ApiQuery, ApiTags } from "@nestjs/swagger";
+import { ApiOperation, ApiQuery, ApiTags } from "@nestjs/swagger";
 
 import { AuthenticatedUser } from "src/base_modules/auth/auth.types";
 import {
@@ -142,13 +142,18 @@ export class OrganizationsController {
   }
 
   @ApiTags("Organizations")
+  @ApiOperation({
+    description:
+      "Leave an organization. The last owner cannot leave, and neither can the owner of a personal organization. Other members can always leave.",
+  })
   @APIDocNoDataResponseDecorator()
   @ApiErrorDecorator({ statusCode: 401, errors: [NotAuthenticated] })
   @ApiErrorDecorator({ statusCode: 403, errors: [NotAuthorized] })
   @ApiErrorDecorator({
     statusCode: 400,
-    errors: [CannotLeaveAsOwner, PersonalOrgCannotBeModified, EntityNotFound],
+    errors: [CannotLeaveAsOwner, PersonalOrgCannotBeModified],
   })
+  @ApiErrorDecorator({ statusCode: 404, errors: [EntityNotFound] })
   @ApiErrorDecorator({ statusCode: 500, errors: [InternalError] })
   @Post(":organization_id/leave_org")
   async leaveOrg(

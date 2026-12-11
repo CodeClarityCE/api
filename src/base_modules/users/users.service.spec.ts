@@ -300,6 +300,27 @@ describe("UsersService", () => {
         ),
       ).rejects.toThrow(NotAuthorized);
     });
+
+    it("refuses another user's id and saves nothing", async () => {
+      jest
+        .spyOn(membershipsRepository, "hasRequiredRole")
+        .mockResolvedValue(undefined);
+      jest.spyOn(usersRepository, "getUserById").mockResolvedValue(mockUser);
+      jest
+        .spyOn(organizationsRepository, "getOrganizationById")
+        .mockResolvedValue({ ...mockOrganization, default: [] });
+      const save = jest.spyOn(organizationsRepository, "saveOrganization");
+      save.mockClear();
+
+      await expect(
+        service.setDefaultOrg(
+          "other-user-id",
+          "test-org-id",
+          mockAuthenticatedUser,
+        ),
+      ).rejects.toThrow(NotAuthorized);
+      expect(save).not.toHaveBeenCalled();
+    });
   });
 
   describe("register", () => {

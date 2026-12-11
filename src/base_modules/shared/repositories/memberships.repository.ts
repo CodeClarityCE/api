@@ -68,31 +68,55 @@ export class MembershipsRepository {
   }
 
   /**
+   * Ids of the users who own an organization, read in the caller's transaction.
+   */
+  async getOwnerIds(
+    organizationId: string,
+    manager: EntityManager,
+  ): Promise<string[]> {
+    const owners = await manager.getRepository(OrganizationMemberships).find({
+      where: { organization: { id: organizationId }, role: MemberRole.OWNER },
+      relations: { user: true },
+    });
+    return owners.map((membership) => membership.user.id);
+  }
+
+  /**
    * Remove a user's membership in a specific organization.
+   * @param manager Runs the removal in the caller's transaction when given.
    */
   async leaveOrganization(
     userId: string,
     organizationId: string,
+    manager?: EntityManager,
   ): Promise<string> {
-    const memberships = await this.membershipRepository.find({
+    const repo =
+      manager?.getRepository(OrganizationMemberships) ??
+      this.membershipRepository;
+    const memberships = await repo.find({
       where: {
         user: { id: userId },
         organization: { id: organizationId },
       },
     });
-    await this.membershipRepository.remove(memberships);
+    await repo.remove(memberships);
     return "User has left the organization. Membership removed successfully.";
   }
 
   /**
    * Retrieve the membership role of a user in a specific organization.
+   * @param manager Reads in the caller's transaction when given.
    * @throws {EntityNotFound} If no membership exists for the given user in the organization.
    */
   async getMembershipRole(
     orgId: string,
     userId: string,
+    manager?: EntityManager,
   ): Promise<OrganizationMemberships> {
-    const membership = await this.membershipRepository.findOne({
+    const repo =
+      manager?.getRepository(OrganizationMemberships) ??
+      this.membershipRepository;
+    const membership = await repo.findOne({
       relations: { organization: true },
       where: {
         organization: { id: orgId },
@@ -110,16 +134,19 @@ export class MembershipsRepository {
 
   /**
    * Check if a user has the required role in an organization.
+   * @param manager Reads in the caller's transaction when given.
    * @throws {NotAuthorized} If the user does not have the required role or is not a member.
    */
   async hasRequiredRole(
     organizationId: string,
     userId: string,
     requiredRole: MemberRole,
+    manager?: EntityManager,
   ): Promise<void> {
     try {
-      const memberRole = (await this.getMembershipRole(organizationId, userId))
-        .role;
+      const memberRole = (
+        await this.getMembershipRole(organizationId, userId, manager)
+      ).role;
 
       if (isMemberRoleLessThan(memberRole, requiredRole)) {
         throw new NotAuthorized();

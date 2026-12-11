@@ -252,7 +252,7 @@ describe("OrganizationsController", () => {
       expect(result).toEqual({});
     });
 
-    it("should throw CannotLeaveAsOwner when user is the owner", async () => {
+    it("should throw CannotLeaveAsOwner when user is the last owner", async () => {
       organizationsService.leaveOrg.mockRejectedValue(new CannotLeaveAsOwner());
 
       await expect(

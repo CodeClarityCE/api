@@ -35,6 +35,7 @@ import {
   type ServiceLevelTargetDays,
 } from "src/codeclarity_modules/tickets/service-level-targets";
 import {
+  CannotLeaveAsOwner,
   CannotRevokeOwnMembership,
   EntityNotFound,
   FailedToSendOrganizationInviteEmail,
@@ -669,8 +670,8 @@ export class OrganizationsService {
   /**
    * Leave an organization
    * @throws {NotAuthorized}
-   * @throws {PersonalOrgCannotBeModified} A user cannot leave a personal organization
-   * @throws {CannotLeaveAsLastOwner} A user cannot leave as the owner of an org. Instead they must delete the org instead.
+   * @throws {PersonalOrgCannotBeModified} An owner cannot leave a personal organization; its other members can
+   * @throws {CannotLeaveAsOwner} The last owner cannot leave; they must delete the organization instead
    * @throws {EntityNotFound} In case the organization no longer exists
    *
    * @param orgId The id of the organization
@@ -684,7 +685,38 @@ export class OrganizationsService {
     );
     const leaver = await this.usersRepository.getUserById(user.userId, {});
 
-    await this.membershipsRepository.leaveOrganization(user.userId, orgId);
+    await this.organizationsRepository.runInTransaction(async (manager) => {
+      // Leaves and deletes of one organization run one at a time.
+      const org = await this.organizationsRepository.lockOrganization(
+        orgId,
+        manager,
+      );
+      // Checked again: the member may have left while this request waited.
+      await this.membershipsRepository.hasRequiredRole(
+        orgId,
+        user.userId,
+        MemberRole.USER,
+        manager,
+      );
+
+      const ownerIds = await this.membershipsRepository.getOwnerIds(
+        orgId,
+        manager,
+      );
+      const isOwner = ownerIds.includes(user.userId);
+      if (isOwner && org.personal) {
+        throw new PersonalOrgCannotBeModified();
+      }
+      if (isOwner && ownerIds.every((id) => id === user.userId)) {
+        throw new CannotLeaveAsOwner();
+      }
+
+      await this.membershipsRepository.leaveOrganization(
+        user.userId,
+        orgId,
+        manager,
+      );
+    });
 
     await this.organizationLoggerService.addAuditLog(
       ActionType.OrganizationUserLeft,
@@ -719,6 +751,8 @@ export class OrganizationsService {
     // All or nothing: a failed delete keeps every row and membership.
     const projectIds = await this.organizationsRepository.runInTransaction(
       async (manager) => {
+        // Waits for members who are leaving; later leaves find no organization.
+        await this.organizationsRepository.lockOrganization(orgId, manager);
         const deleted = await this.teardown.deleteContents(orgId, manager);
         await this.membershipsRepository.removeMemberships(
           memberships,
