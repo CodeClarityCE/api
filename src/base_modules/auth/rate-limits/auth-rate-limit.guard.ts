@@ -11,9 +11,12 @@ import { ApiExtraModels, ApiResponse, getSchemaPath } from "@nestjs/swagger";
 import { ThrottlerGuard } from "@nestjs/throttler";
 import type { FastifyReply, FastifyRequest } from "fastify";
 
+import { ApiErrorDecorator } from "src/decorators/ApiException";
 import type { DocDecorator } from "src/decorators/DocDecorator";
 import { Status } from "src/types/apiResponses.types";
-import { PublicAPIError } from "src/types/error.types";
+import { CrossSiteRequestRefused, PublicAPIError } from "src/types/error.types";
+
+import { CrossSiteGuard } from "../guards/cross-site.guard";
 
 import {
   accountKey,
@@ -27,11 +30,16 @@ import { BoundedThrottlerStorage } from "./bounded-throttler.storage";
 
 const KIND = "auth-rate-limit";
 
-/** Limits a public route per client IP, then per account, and documents the 429 it answers. */
+/**
+ * Refuses another site's requests to a public route, then limits it per client IP and per account.
+ * Documents the 403 and the 429 it answers.
+ */
 export function AuthRateLimit(kind: AuthRateLimitKind): DocDecorator {
   return applyDecorators(
     SetMetadata(KIND, kind),
-    UseGuards(AuthRateLimitGuard),
+    // In this order, so requests another site's page sends do not count towards the limits.
+    UseGuards(CrossSiteGuard, AuthRateLimitGuard),
+    ApiErrorDecorator({ statusCode: 403, errors: [CrossSiteRequestRefused] }),
     ApiExtraModels(PublicAPIError),
     ApiResponse({
       status: 429,

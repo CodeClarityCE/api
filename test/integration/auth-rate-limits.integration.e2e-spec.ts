@@ -189,20 +189,6 @@ describe("Rate limits on the public auth and mail routes (e2e)", () => {
       expect(response.statusCode).toBe(201);
     });
 
-    it("does not count sign-ins another site's page sends", async () => {
-      for (let n = 0; n < 25; n++) {
-        const response = await testHelper.makeRequest(
-          "POST",
-          "/auth/authenticate",
-          { email: OWNER, password: "wrong" },
-          { "x-forwarded-for": ip(1), "sec-fetch-site": "cross-site" },
-        );
-        expect(response.statusCode).toBe(403);
-      }
-
-      expect((await signIn(OWNER, ip(1))).statusCode).toBe(400);
-    });
-
     it("answers a wrong password on an unverified account like any other, and sends no mail", async () => {
       await saveUnverified(OWNER);
 
@@ -271,6 +257,33 @@ describe("Rate limits on the public auth and mail routes (e2e)", () => {
 
       expectLimited(await send(" Owner@Example.com", ip(100)), 15 * 60);
       expect(mails()).toHaveLength(10);
+    });
+  });
+
+  describe.each([
+    { url: "/auth/authenticate", limit: 20 },
+    { url: "/auth/register", limit: 10 },
+    { url: "/auth/request_password_reset", limit: 5 },
+    { url: `/users/${OWNER}`, limit: 5 },
+  ])("POST $url from another site's page", ({ url, limit }) => {
+    it.each([
+      ["without a body", undefined],
+      ["with a body", { email: OWNER, password: PASSWORD }],
+    ])("is refused and not counted, %s", async (_name, body) => {
+      for (let n = 0; n < limit; n++) {
+        const response = await testHelper.makeRequest("POST", url, body, {
+          "x-forwarded-for": ip(1),
+          "sec-fetch-site": "cross-site",
+        });
+        expect(response.statusCode).toBe(403);
+        expect(response.json().error_code).toBe("CrossSiteRequestRefused");
+      }
+
+      // Sent without browser headers, as scripts do.
+      await allowed(limit, (n) =>
+        post(url, { email: `nobody${n}@example.com` }, ip(1)),
+      );
+      expectLimited(await post(url, { email: OWNER }, ip(1)), 15 * 60);
     });
   });
 
