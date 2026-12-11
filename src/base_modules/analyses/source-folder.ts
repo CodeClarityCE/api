@@ -55,7 +55,7 @@ export function withSourceFolder(
   }
   for (const [plugin, options] of result) {
     if (typeof options !== "object" || options === null) continue;
-    if (!readsSource(plugin) && !("project" in options)) continue;
+    if (!readsSource(plugin) && !Object.hasOwn(options, "project")) continue;
     const project =
       options["project"] === commitFolder ? commitFolder : branchFolder;
     result.set(plugin, { ...options, project });
