@@ -190,7 +190,7 @@ describe("ExperimentRunSubmission against Postgres", () => {
     const integration = await repo(Integration).save({
       integration_type: "VCS",
       integration_provider: "GITHUB",
-      access_token: "token",
+      access_token_encrypted: { keyId: "", nonce: "", ciphertext: "" },
       invalid: false,
       service_domain: "github.com",
       added_on: new Date(),

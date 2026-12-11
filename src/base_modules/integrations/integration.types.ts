@@ -30,12 +30,6 @@ export abstract class AccessTokenBasedIntegration<_Type> {
   @Expose()
   integration_provider!: IntegrationProvider;
 
-  @Exclude({ toPlainOnly: true })
-  access_token!: string;
-
-  @Exclude({ toPlainOnly: true })
-  refresh_token?: string;
-
   @ApiProperty()
   @Expose()
   @OptionalTransform((v: unknown) => new Date(v as string))

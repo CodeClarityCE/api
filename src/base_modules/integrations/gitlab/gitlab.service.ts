@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import { randomUUID } from "crypto";
 
 import { AuthenticatedUser } from "src/base_modules/auth/auth.types";
 import {
@@ -11,6 +12,10 @@ import { GitlabIntegrationToken } from "src/base_modules/integrations/Token";
 import { OrganizationLoggerService } from "src/base_modules/organizations/log/organizationLogger.service";
 import { ActionType } from "src/base_modules/organizations/log/orgAuditLog.types";
 import { MemberRole } from "src/base_modules/organizations/memberships/orgMembership.types";
+import {
+  openIntegrationSecret,
+  sealIntegrationSecret,
+} from "src/base_modules/secrets/integration-secrets";
 import {
   IntegrationsRepository,
   MembershipsRepository,
@@ -95,7 +100,6 @@ export class GitlabIntegrationService {
 
     const gitlabIntegration = new GitlabIntegration();
     gitlabIntegration.id = integration.id;
-    gitlabIntegration.access_token = integration.access_token;
     gitlabIntegration.meta_data = new VCSIntegrationMetaData();
     gitlabIntegration.added_on = integration.added_on;
     gitlabIntegration.added_by = integration.owner.id;
@@ -107,9 +111,6 @@ export class GitlabIntegrationService {
       gitlabIntegration.expiry_date = integration.expiry_date;
     }
     gitlabIntegration.organization_id = integration.organizations[0]!.id;
-    if (integration.refresh_token !== undefined) {
-      gitlabIntegration.refresh_token = integration.refresh_token;
-    }
     gitlabIntegration.service_base_url = integration.service_domain;
     gitlabIntegration.token_type = GitlabTokenType.PERSONAL_ACCESS_TOKEN;
 
@@ -188,9 +189,13 @@ export class GitlabIntegrationService {
     const owner = await this.usersRepository.getUserById(user.userId);
 
     const integration: Integration = new Integration();
+    integration.id = randomUUID();
     integration.integration_type = IntegrationType.VCS;
     integration.integration_provider = IntegrationProvider.GITLAB;
-    integration.access_token = linkGitlabCreate.token;
+    integration.access_token_encrypted = sealIntegrationSecret(
+      linkGitlabCreate.token,
+      { table: "integration", field: "access_token", rowId: integration.id },
+    );
     integration.token_type = GitlabTokenType.PERSONAL_ACCESS_TOKEN;
     integration.invalid = false;
     integration.added_on = new Date();
@@ -289,7 +294,10 @@ export class GitlabIntegrationService {
         integration.service_domain,
       );
 
-    integration.access_token = linkGitlabCreate.token;
+    integration.access_token_encrypted = sealIntegrationSecret(
+      linkGitlabCreate.token,
+      { table: "integration", field: "access_token", rowId: integration.id },
+    );
     integration.token_type = GitlabTokenType.PERSONAL_ACCESS_TOKEN;
     integration.invalid = false;
     if (expires && expiresAt) {
@@ -325,7 +333,11 @@ export class GitlabIntegrationService {
       const token = new GitlabIntegrationToken(
         this.gitlabIntegrationTokenService,
         integrationId,
-        integration.access_token,
+        openIntegrationSecret(integration.access_token_encrypted, {
+          table: "integration",
+          field: "access_token",
+          rowId: integration.id,
+        }),
         integration.token_type as GitlabTokenType,
         integration.service_domain,
       );

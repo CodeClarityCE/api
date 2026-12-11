@@ -27,8 +27,8 @@ async function createIntegration(
   orgIds: string[],
 ): Promise<string> {
   const [row] = await query(
-    `INSERT INTO integration (integration_type, integration_provider, access_token, invalid, service_domain, added_on, "ownerId")
-     VALUES ('VCS', 'GITHUB', 'not-a-real-token', false, 'github.com', now(), $1) RETURNING id`,
+    `INSERT INTO integration (integration_type, integration_provider, access_token_encrypted, invalid, service_domain, added_on, "ownerId")
+     VALUES ('VCS', 'GITHUB', '{"keyId":"","nonce":"","ciphertext":""}', false, 'github.com', now(), $1) RETURNING id`,
     [owner.user.id],
   );
   for (const orgId of orgIds) {
@@ -84,8 +84,8 @@ export async function fillOrganization(
     [ticketId],
   );
   await query(
-    `INSERT INTO ticket_integration_config (provider, enabled, config, created_on, "organizationId")
-     VALUES ('CLICKUP', true, '{}', now(), $1)`,
+    `INSERT INTO ticket_integration_config (provider, enabled, settings, secrets, created_on, "organizationId")
+     VALUES ('CLICKUP', true, '{}', '{}', now(), $1)`,
     [orgId],
   );
 

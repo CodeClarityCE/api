@@ -70,6 +70,8 @@ services:
       - migrate
     env_file:
       - ../../.cloud/env/.env.dev
+      # A migration encrypts stored integration secrets.
+      - ../../.cloud/env/.env.dev.secrets-key
     environment:
       - PNPM_STORE_DIR=/pnpm/store
       - PG_DB_HOST=db
@@ -161,6 +163,7 @@ services:
       - config
     env_file:
       - ../../.cloud/env/.env.dev
+      - ../../.cloud/env/.env.dev.secrets-key
     environment:
       - PG_DB_HOST=db
       - PG_DB_PORT=5432

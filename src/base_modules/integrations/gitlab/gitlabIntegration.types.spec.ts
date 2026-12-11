@@ -33,14 +33,13 @@ describe("GitlabIntegration Types", () => {
       gitlabIntegration.service_base_url = "https://gitlab.com";
       gitlabIntegration.token_type = GitlabTokenType.PERSONAL_ACCESS_TOKEN;
       gitlabIntegration.organization_id = "test-org-id";
-      gitlabIntegration.access_token = "glpat-test-token";
       gitlabIntegration.integration_type = IntegrationType.VCS;
       gitlabIntegration.integration_provider = IntegrationProvider.GITLAB;
       gitlabIntegration.added_on = new Date();
       gitlabIntegration.added_by = "test-user-id";
       gitlabIntegration.service_domain = "https://gitlab.com";
       gitlabIntegration.invalid = false;
-      // expiry_date and refresh_token are already undefined by default
+      // expiry_date is already undefined by default
       gitlabIntegration.meta_data = new VCSIntegrationMetaData();
 
       expect(gitlabIntegration).toBeDefined();
@@ -58,7 +57,6 @@ describe("GitlabIntegration Types", () => {
         service_base_url: "https://gitlab.com",
         token_type: GitlabTokenType.PERSONAL_ACCESS_TOKEN,
         organization_id: "test-org-id",
-        access_token: "glpat-test-token",
         integration_type: IntegrationType.VCS,
         integration_provider: IntegrationProvider.GITLAB,
         added_on: new Date(),
@@ -66,7 +64,6 @@ describe("GitlabIntegration Types", () => {
         service_domain: "https://gitlab.com",
         invalid: false,
         expiry_date: undefined,
-        refresh_token: undefined,
         meta_data: new VCSIntegrationMetaData(),
       };
 

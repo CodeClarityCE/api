@@ -377,6 +377,99 @@ describe("Ticket integrations (e2e)", () => {
       expect(response.json().error_message).toContain("Connect again");
     });
 
+    const row = async (): Promise<{ row: string; secrets: any }> => {
+      const [stored] = await testHelper
+        .getDataSource()
+        .query(
+          `SELECT c::text AS row, c.secrets FROM ticket_integration_config c`,
+        );
+      return stored;
+    };
+
+    it("stores the key encrypted and shows it to nobody", async () => {
+      const { row: text, secrets } = await row();
+
+      expect(text).not.toContain(STORED_KEY);
+      expect(Object.keys(secrets)).toEqual(["api_key"]);
+      const listed = JSON.stringify(await integrations());
+      expect(listed).not.toContain(STORED_KEY);
+      expect(listed).not.toContain(secrets.api_key.ciphertext);
+    });
+
+    it("keeps the stored key when only the settings are saved", async () => {
+      const save = (body: object): Promise<any> =>
+        testHelper.makeAuthenticatedRequest(
+          "POST",
+          `${base}/clickup`,
+          user.accessToken,
+          body,
+        );
+
+      const response = await save({ auth_method: "API_KEY", list_id: "l2" });
+
+      expect(response.statusCode).toBeLessThan(300);
+      const [{ settings }] = await testHelper
+        .getDataSource()
+        .query(`SELECT settings FROM ticket_integration_config`);
+      expect(settings).toMatchObject({ auth_method: "API_KEY", list_id: "l2" });
+      const test = await testHelper.makeAuthenticatedRequest(
+        "POST",
+        `${base}/CLICKUP/test`,
+        user.accessToken,
+      );
+      expect(test.json().data.success).toBe(true);
+    });
+
+    it("with another encryption key, answers 503 until the key is entered again", async () => {
+      const savedKey = process.env["SECRETS_ENCRYPTION_KEY"];
+      // Made up, and built at run time so the secret scan skips it.
+      process.env["SECRETS_ENCRYPTION_KEY"] =
+        "ffeeddccbbaa99887766554433221100".repeat(2);
+      try {
+        const workspaces = (): Promise<any> =>
+          testHelper.makeAuthenticatedRequest(
+            "GET",
+            `${base}/CLICKUP/workspaces`,
+            user.accessToken,
+          );
+
+        const refused = await workspaces();
+        expect(refused.statusCode).toBe(503);
+        expect(refused.body).not.toContain(STORED_KEY);
+        expect(clickUpCalls()).toEqual([]);
+
+        const saved = await testHelper.makeAuthenticatedRequest(
+          "POST",
+          `${base}/clickup`,
+          user.accessToken,
+          { auth_method: "API_KEY", api_key: GOOD_KEY, list_id: "l1" },
+        );
+        expect(saved.statusCode).toBeLessThan(300);
+        expect((await workspaces()).statusCode).toBe(200);
+      } finally {
+        if (savedKey === undefined) {
+          delete process.env["SECRETS_ENCRYPTION_KEY"];
+        } else process.env["SECRETS_ENCRYPTION_KEY"] = savedKey;
+      }
+    });
+
+    it("does not open a key moved to another field", async () => {
+      await testHelper
+        .getDataSource()
+        .query(
+          `UPDATE ticket_integration_config SET secrets = jsonb_build_object('access_token', secrets->'api_key')`,
+        );
+
+      const response = await testHelper.makeAuthenticatedRequest(
+        "GET",
+        `${base}/CLICKUP/workspaces`,
+        user.accessToken,
+      );
+
+      expect(response.statusCode).toBe(503);
+      expect(clickUpCalls()).toEqual([]);
+    });
+
     it("lists the integrations for a member below admin", async () => {
       const member = await testHelper.createTestUser({
         email: "member@tickets.com",

@@ -14,6 +14,7 @@ import type { Analysis } from "../analyses/analysis.entity";
 import type { Organization } from "../organizations/organization.entity";
 import type { Project } from "../projects/project.entity";
 import type { RepositoryCache } from "../projects/repositoryCache.entity";
+import type { EncryptedSecret } from "../secrets/secrets-cipher";
 import type { User } from "../users/users.entity";
 
 export enum IntegrationType {
@@ -47,10 +48,9 @@ export class Integration {
   })
   integration_provider!: IntegrationProvider;
 
-  @Column({
-    length: 100,
-  })
-  access_token!: string;
+  /** The access token, sealed for this row and field. */
+  @Column("jsonb")
+  access_token_encrypted!: EncryptedSecret;
 
   @ApiProperty()
   @Expose()
@@ -60,11 +60,9 @@ export class Integration {
   })
   token_type?: string;
 
-  @Column({
-    length: 100,
-    nullable: true,
-  })
-  refresh_token?: string;
+  /** The refresh token, sealed for this row and field. */
+  @Column("jsonb", { nullable: true })
+  refresh_token_encrypted?: EncryptedSecret | null;
 
   @ApiProperty()
   @Expose()
