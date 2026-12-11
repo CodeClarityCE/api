@@ -6,6 +6,7 @@ import { Reflector } from "@nestjs/core";
 import { FastifyAdapter } from "@nestjs/platform-fastify";
 
 import { ErrorFilter } from "./filters/ExceptionFilter";
+import { responseTransformer } from "./interceptors/response-transformer";
 import { ResponseBodyInterceptor } from "./interceptors/ResponseBodyInterceptor";
 import { BodyValidationPipe } from "./pipes/body-validation.pipe";
 import { ValidationFailed } from "./types/error.types";
@@ -36,6 +37,7 @@ export function useGlobalHandlers(app: INestApplication): void {
   app.useGlobalInterceptors(
     new ClassSerializerInterceptor(app.get(Reflector), {
       excludeExtraneousValues: true,
+      transformerPackage: responseTransformer,
     }),
   );
 }
