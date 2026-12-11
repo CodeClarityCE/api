@@ -130,6 +130,17 @@ export class Analysis {
   @Column("boolean", { default: false })
   vulnerability_instances_have_results?: boolean;
 
+  /** Exceptions match the stored instance rows, so they apply once those are written. */
+  @ApiProperty({
+    type: Boolean,
+    description:
+      "Whether exceptions apply to its vulnerability results yet. Turns true shortly after the analysis succeeds (status completed or success), even when it has no vulnerability results. Stays false when the analysis fails or is cancelled, so wait for it only after a success.",
+  })
+  @Expose()
+  get exceptions_applied(): boolean {
+    return Boolean(this.vulnerability_instances_stored_on);
+  }
+
   // Foreign keys
   @ManyToMany(() => Policy, (policy) => policy.analyses)
   policies!: Relation<Policy[]>;
