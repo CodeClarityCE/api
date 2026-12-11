@@ -22,6 +22,7 @@ import { CannotPerformActionOnSocialAccount } from "../users/users.errors";
 import { RegistrationNotVerified, WrongCredentials } from "./auth.errors";
 import { CONST_JWT_TOKEN_EXPIRES_IN } from "./constants";
 import { hashPassword } from "./password";
+import { AuthRateLimits } from "./rate-limits/auth-rate-limits";
 import { RefreshTokensService } from "./refresh-tokens.service";
 import { signOptionsFor, TokenKind } from "./token-kinds";
 
@@ -33,6 +34,7 @@ export class AuthService {
     private userService: UsersService,
     private readonly usersRepository: UsersRepository,
     private readonly refreshTokens: RefreshTokensService,
+    private readonly rateLimits: AuthRateLimits,
   ) {}
 
   /**
@@ -64,7 +66,10 @@ export class AuthService {
 
     if (!user.registration_verified) {
       try {
-        await this.userService.sendUserRegistrationVerificationEmail(email);
+        // The answer stays the same when the address already had its share of mails.
+        if (await this.rateLimits.allowVerificationMail(email)) {
+          await this.userService.sendUserRegistrationVerificationEmail(email);
+        }
       } catch {
         // The user can resend the user registration verification email, so no need to throw here
       }

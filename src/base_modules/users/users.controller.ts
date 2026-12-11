@@ -44,6 +44,7 @@ import {
   IncorrectCurrentPassword,
   PasswordsDoNotMatch,
 } from "../auth/auth.errors";
+import { AuthRateLimit } from "../auth/rate-limits/auth-rate-limit.guard";
 
 import {
   CannotPerformActionOnSocialAccount,
@@ -71,6 +72,7 @@ export class UsersController {
 
   @ApiTags("Users")
   @NonAuthEndpoint()
+  @AuthRateLimit("verificationMail")
   @APIDocNoDataResponseDecorator()
   @ApiErrorDecorator({
     statusCode: 500,

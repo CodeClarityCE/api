@@ -120,6 +120,8 @@ jest.mock("./interceptors/ResponseBodyInterceptor", () => {
   };
 });
 
+jest.mock("./utils/outbound-url", () => ({ isInternalAddress: jest.fn() }));
+
 jest.mock("./types/error.types", () => {
   const MockValidationFailed = jest.fn().mockImplementation(function (
     this: any,
@@ -224,7 +226,7 @@ describe("Main.ts Bootstrap Configuration and Testing", () => {
     it("should use Fastify as HTTP adapter", () => {
       const mainContent = readFileSync(join(__dirname, "main.ts"), "utf8");
 
-      expect(mainContent).toContain("FastifyAdapter");
+      expect(mainContent).toContain("createHttpAdapter");
       expect(mainContent).toContain("NestFastifyApplication");
     });
   });
@@ -234,7 +236,7 @@ describe("Main.ts Bootstrap Configuration and Testing", () => {
       const mainContent = readFileSync(join(__dirname, "main.ts"), "utf8");
 
       expect(mainContent).toContain(
-        'import { useGlobalHandlers } from "./app.globals"',
+        'import { createHttpAdapter, useGlobalHandlers } from "./app.globals"',
       );
       expect(mainContent).toContain("useGlobalHandlers(app);");
     });
@@ -298,7 +300,7 @@ describe("Main.ts Bootstrap Configuration and Testing", () => {
       expect(mainContent).toContain(
         'import { NestFactory } from "@nestjs/core"',
       );
-      expect(mainContent).toContain("FastifyAdapter");
+      expect(mainContent).toContain("createHttpAdapter");
       expect(mainContent).toContain("NestFastifyApplication");
       expect(mainContent).toContain('"@nestjs/platform-fastify"');
 
@@ -371,7 +373,7 @@ describe("Main.ts Bootstrap Configuration and Testing", () => {
       expect(mainContent).toContain(
         "await NestFactory.create<NestFastifyApplication>",
       );
-      expect(mainContent).toContain("new FastifyAdapter");
+      expect(mainContent).toContain("createHttpAdapter()");
     });
   });
 
@@ -558,7 +560,7 @@ describe("Main.ts Bootstrap Configuration and Testing", () => {
         "await NestFactory.create<NestFastifyApplication>",
       );
       expect(mainContent).toContain("AppModule");
-      expect(mainContent).toContain("new FastifyAdapter");
+      expect(mainContent).toContain("createHttpAdapter()");
     });
 
     it("should await app.listen with correct parameters", () => {

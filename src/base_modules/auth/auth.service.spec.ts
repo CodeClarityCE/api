@@ -13,6 +13,8 @@ import { UsersService } from "../users/users.service";
 import { RegistrationNotVerified, WrongCredentials } from "./auth.errors";
 import { AuthService } from "./auth.service";
 import { AuthenticatedUser, ROLE } from "./auth.types";
+import { AuthRateLimits } from "./rate-limits/auth-rate-limits";
+import { BoundedThrottlerStorage } from "./rate-limits/bounded-throttler.storage";
 import { RefreshTokensService } from "./refresh-tokens.service";
 
 // Mock the ms module before importing the service
@@ -109,14 +111,18 @@ describe("AuthService", () => {
             users: UsersService,
             usersRepo: UsersRepository,
             tokens: RefreshTokensService,
-          ) => new AuthService(jwt, users, usersRepo, tokens),
+            rateLimits: AuthRateLimits,
+          ) => new AuthService(jwt, users, usersRepo, tokens, rateLimits),
           inject: [
             JwtService,
             UsersService,
             UsersRepository,
             RefreshTokensService,
+            AuthRateLimits,
           ],
         },
+        BoundedThrottlerStorage,
+        AuthRateLimits,
         { provide: RefreshTokensService, useValue: mockRefreshTokens },
         {
           provide: JwtService,

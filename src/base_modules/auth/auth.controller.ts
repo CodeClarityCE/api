@@ -55,6 +55,8 @@ import {
 } from "./auth.errors";
 import { AuthService } from "./auth.service";
 import { CombinedAuthGuard } from "./guards/combined.guard";
+import { AuthRateLimit } from "./rate-limits/auth-rate-limit.guard";
+import { AuthRateLimits } from "./rate-limits/auth-rate-limits";
 import {
   assertNotFromAnotherSite,
   assertSameOrigin,
@@ -69,6 +71,7 @@ export class AuthController {
   constructor(
     private readonly authService: AuthService,
     private readonly usersService: UsersService,
+    private readonly rateLimits: AuthRateLimits,
   ) {}
 
   @ApiTags("Auth")
@@ -80,6 +83,7 @@ export class AuthController {
     errors: [EmailAlreadyExists, HandleAlreadyExists],
   })
   @NonAuthEndpoint()
+  @AuthRateLimit("registration")
   @Post("/register")
   async registerAccount(
     @Body() user: UserCreateBody,
@@ -116,6 +120,7 @@ export class AuthController {
   })
   @ApiErrorDecorator({ statusCode: 403, errors: [CrossSiteRequestRefused] })
   @NonAuthEndpoint()
+  @AuthRateLimit("signIn")
   @Post("/authenticate")
   async authenticate(
     @Body() body: AuthenticateBody,
@@ -128,6 +133,7 @@ export class AuthController {
       body.email,
       body.password,
     );
+    this.rateLimits.rememberClient(body.email, request.ip);
     setSessionCookies(reply, tokens);
     return { data: sessionExpiryOf(tokens) };
   }
@@ -157,6 +163,7 @@ export class AuthController {
   @ApiOperation({ description: "Request a password reset." })
   @APIDocNoDataResponseDecorator(201)
   @NonAuthEndpoint()
+  @AuthRateLimit("passwordResetMail")
   @Post("/request_password_reset")
   async requestPasswordReset(
     @Body() userPasswordResetRequestBody: UserPasswordResetRequestBody,
