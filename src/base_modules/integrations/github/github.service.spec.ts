@@ -1,6 +1,7 @@
 import { Test, type TestingModule } from "@nestjs/testing";
 
 import { OrganizationLoggerService } from "src/base_modules/organizations/log/organizationLogger.service";
+import { sealIntegrationSecret } from "src/base_modules/secrets/integration-secrets";
 import {
   IntegrationsRepository,
   MembershipsRepository,
@@ -36,6 +37,10 @@ import {
 } from "./githubIntegration.types";
 import { GithubIntegrationTokenService } from "./githubToken.service";
 
+// A made-up key, built at run time so the secret scan does not mistake it for a real one.
+process.env["SECRETS_ENCRYPTION_KEY"] =
+  "00112233445566778899aabbccddeeff".repeat(2);
+
 describe("GithubIntegrationService", () => {
   let service: GithubIntegrationService;
   let githubTokenService: jest.Mocked<GithubIntegrationTokenService>;
@@ -68,13 +73,16 @@ describe("GithubIntegrationService", () => {
     id: "test-integration-id",
     integration_provider: IntegrationProvider.GITHUB,
     integration_type: IntegrationType.VCS,
-    access_token: "ghp_test_token",
+    access_token_encrypted: sealIntegrationSecret("ghp_test_token", {
+      table: "integration",
+      field: "access_token",
+      rowId: "test-integration-id",
+    }),
     token_type: GithubTokenType.CLASSIC_TOKEN,
     invalid: false,
     added_on: new Date(),
     service_domain: "github.com",
     expiry_date: undefined,
-    refresh_token: undefined,
   } as unknown as Integration;
 
   beforeEach(async () => {
@@ -190,6 +198,9 @@ describe("GithubIntegrationService", () => {
         mockAuthenticatedUser.userId,
       );
       expect(integrationsRepository.saveIntegration).toHaveBeenCalled();
+      expect(
+        JSON.stringify(integrationsRepository.saveIntegration.mock.calls),
+      ).not.toContain("ghp_test_token");
       expect(organizationsRepository.saveOrganization).toHaveBeenCalled();
     });
 

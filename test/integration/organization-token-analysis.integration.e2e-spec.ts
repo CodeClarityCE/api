@@ -384,8 +384,8 @@ describe("Analysing an upload with an Organization token (e2e)", () => {
   async function linkedProject(orgId = admin.organization.id): Promise<string> {
     const data = testHelper.getDataSource();
     const [integration] = await data.query(
-      `INSERT INTO integration (integration_type, integration_provider, access_token, invalid, service_domain, added_on, "ownerId")
-       VALUES ('VCS', 'GITHUB', 'not-a-real-token', false, 'github.com', now(), $1) RETURNING id`,
+      `INSERT INTO integration (integration_type, integration_provider, access_token_encrypted, invalid, service_domain, added_on, "ownerId")
+       VALUES ('VCS', 'GITHUB', '{"keyId":"","nonce":"","ciphertext":""}', false, 'github.com', now(), $1) RETURNING id`,
       [admin.user.id],
     );
     const [project] = await data.query(

@@ -43,7 +43,6 @@ describe("GitlabIntegrationController", () => {
     service_base_url: "https://gitlab.com",
     token_type: GitlabTokenType.PERSONAL_ACCESS_TOKEN,
     organization_id: "test-org-id",
-    access_token: "test-token",
     integration_type: "VCS" as any,
     integration_provider: "GITLAB" as any,
     added_on: new Date(),

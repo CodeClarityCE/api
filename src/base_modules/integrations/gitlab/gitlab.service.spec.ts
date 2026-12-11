@@ -2,6 +2,10 @@ import { Test, type TestingModule } from "@nestjs/testing";
 
 import { OrganizationLoggerService } from "src/base_modules/organizations/log/organizationLogger.service";
 import {
+  openIntegrationSecret,
+  sealIntegrationSecret,
+} from "src/base_modules/secrets/integration-secrets";
+import {
   IntegrationsRepository,
   MembershipsRepository,
   OrganizationsRepository,
@@ -39,6 +43,10 @@ import {
   type LinkGitlabPatchBody,
 } from "./gitlabIntegration.types";
 import { GitlabIntegrationTokenService } from "./gitlabToken.service";
+
+// A made-up key, built at run time so the secret scan does not mistake it for a real one.
+process.env["SECRETS_ENCRYPTION_KEY"] =
+  "00112233445566778899aabbccddeeff".repeat(2);
 
 describe("GitlabIntegrationService", () => {
   let service: GitlabIntegrationService;
@@ -90,7 +98,11 @@ describe("GitlabIntegrationService", () => {
     id: "test-integration-id",
     integration_type: IntegrationType.VCS,
     integration_provider: IntegrationProvider.GITLAB,
-    access_token: "glpat-test-token",
+    access_token_encrypted: sealIntegrationSecret("glpat-test-token", {
+      table: "integration",
+      field: "access_token",
+      rowId: "test-integration-id",
+    }),
     invalid: false,
     added_on: new Date(),
     service_domain: "https://gitlab.com",
@@ -281,7 +293,6 @@ describe("GitlabIntegrationService", () => {
         expect.objectContaining({
           integration_type: IntegrationType.VCS,
           integration_provider: IntegrationProvider.GITLAB,
-          access_token: "glpat-test-token",
           token_type: GitlabTokenType.PERSONAL_ACCESS_TOKEN,
           service_domain: "https://gitlab.com",
           invalid: false,
@@ -289,6 +300,15 @@ describe("GitlabIntegrationService", () => {
           users: [mockUser],
         }),
       );
+      const saved = integrationsRepository.saveIntegration.mock.calls[0]![0];
+      expect(JSON.stringify(saved)).not.toContain("glpat-test-token");
+      expect(
+        openIntegrationSecret(saved.access_token_encrypted, {
+          table: "integration",
+          field: "access_token",
+          rowId: saved.id,
+        }),
+      ).toBe("glpat-test-token");
       expect(organizationsRepository.saveOrganization).toHaveBeenCalled();
     });
 

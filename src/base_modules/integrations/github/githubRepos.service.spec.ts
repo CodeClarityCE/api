@@ -74,7 +74,6 @@ describe("GithubRepositoriesService", () => {
   const mockIntegration = {
     id: "test-integration-id",
     last_repository_sync: undefined,
-    access_token: "ghp_test_token",
   } as any;
 
   const mockRepositoryCache = {

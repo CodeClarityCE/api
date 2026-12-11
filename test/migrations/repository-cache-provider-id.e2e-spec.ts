@@ -106,8 +106,8 @@ describe("Repository cache provider id migration", () => {
     expect(columns).toHaveLength(0);
 
     const [integration] = await source.query(
-      `INSERT INTO "integration" ("integration_type", "integration_provider", "access_token", "invalid", "service_domain", "added_on")
-       VALUES ('VCS', 'GITHUB', 'token', false, 'github.com', now()) RETURNING "id"`,
+      `INSERT INTO "integration" ("integration_type", "integration_provider", "access_token_encrypted", "invalid", "service_domain", "added_on")
+       VALUES ('VCS', 'GITHUB', '{}', false, 'github.com', now()) RETURNING "id"`,
     );
     for (const url of [
       "https://github.com/a/x",

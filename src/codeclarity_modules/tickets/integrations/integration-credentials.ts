@@ -42,9 +42,9 @@ export function hasCredentials(
   return !!(credentials?.api_key ?? credentials?.access_token);
 }
 
-// Lays the given credentials over a saved config, dropping the other auth method's token.
+// Lays the given credentials over the saved settings; no saved credential is used.
 export function withCredentials(
-  saved: IntegrationConfig | undefined,
+  saved: Record<string, unknown> | undefined,
   credentials: IntegrationCredentials,
 ): IntegrationConfig {
   const auth: Partial<ClickUpConfig> = credentials.access_token

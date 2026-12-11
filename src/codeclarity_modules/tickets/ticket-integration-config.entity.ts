@@ -10,6 +10,7 @@ import {
 } from "typeorm";
 
 import type { Organization } from "../../base_modules/organizations/organization.entity";
+import type { EncryptedSecret } from "../../base_modules/secrets/secrets-cipher";
 
 import { ExternalTicketProvider } from "./ticket-external-link.entity";
 
@@ -55,6 +56,15 @@ export interface LinearConfig {
 
 export type IntegrationConfig = ClickUpConfig | JiraConfig | LinearConfig;
 
+// The config fields of any provider that are stored encrypted.
+export const CREDENTIAL_FIELDS = [
+  "api_key",
+  "access_token",
+  "refresh_token",
+  "api_token",
+] as const;
+export type CredentialField = (typeof CREDENTIAL_FIELDS)[number];
+
 @Entity()
 @Unique(["organization", "provider"])
 export class TicketIntegrationConfig {
@@ -76,9 +86,13 @@ export class TicketIntegrationConfig {
   @Column({ default: true })
   enabled!: boolean;
 
-  @ApiProperty({ description: "Provider-specific configuration" })
+  /** The provider's settings, without its credentials. */
   @Column("jsonb")
-  config!: IntegrationConfig;
+  settings!: Record<string, unknown>;
+
+  /** The provider's credentials, each sealed for this row and its field. */
+  @Column("jsonb")
+  secrets!: Partial<Record<CredentialField, EncryptedSecret>>;
 
   @ApiProperty()
   @Expose()

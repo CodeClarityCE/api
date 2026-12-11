@@ -30,12 +30,6 @@ export abstract class AccessTokenBasedIntegration<_Type> {
   @Expose()
   integration_provider!: IntegrationProvider;
 
-  @Exclude({ toPlainOnly: true })
-  access_token!: string;
-
-  @Exclude({ toPlainOnly: true })
-  refresh_token?: string;
-
   @ApiProperty()
   @Expose()
   @OptionalTransform((v: unknown) => new Date(v as string))
@@ -152,10 +146,4 @@ export interface IntegrationCreate {
   service_domain: string;
   organization_id: string;
   invalid: boolean;
-}
-
-export interface AccessTokenBasedIntegrationCreate extends IntegrationCreate {
-  access_token: string;
-  refresh_token?: string;
-  expiry_date?: Date;
 }

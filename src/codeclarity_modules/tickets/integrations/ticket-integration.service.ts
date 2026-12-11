@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
+import { randomUUID } from "crypto";
 import { Repository } from "typeorm";
 
 import { Ticket, TicketStatus } from "../ticket.entity";
@@ -16,6 +17,7 @@ import {
 } from "../ticket-external-link.entity";
 import {
   ClickUpConfig,
+  CREDENTIAL_FIELDS,
   IntegrationConfig,
   TicketIntegrationConfig,
 } from "../ticket-integration-config.entity";
@@ -34,6 +36,7 @@ import {
   ITicketIntegrationProvider,
   OAuthTokenResponse,
 } from "./integration-provider.interface";
+import { openConfig, sealConfig } from "./stored-config";
 
 /** A provider known to implement the optional method K. */
 type Supporting<K extends keyof ITicketIntegrationProvider> =
@@ -157,17 +160,30 @@ export class TicketIntegrationService {
     // This is important for OAuth tokens which are stored on backend
     // Filter out undefined and empty string values to avoid overwriting with empty data
     let mergedConfig = config;
-    if (integrationConfig?.config) {
+    if (integrationConfig) {
       const newValues = Object.fromEntries(
-        Object.entries(config).filter(([, v]) => v !== undefined && v !== ""),
+        Object.entries(config).filter(
+          ([name, v]) =>
+            v !== undefined &&
+            v !== "" &&
+            // A null setting clears it, but a null credential is none.
+            !(
+              v === null &&
+              (CREDENTIAL_FIELDS as readonly string[]).includes(name)
+            ),
+        ),
       );
+      // A new credential replaces every stored one, which are then not even decrypted.
+      const replaced = CREDENTIAL_FIELDS.some((field) => field in newValues);
       mergedConfig = {
-        ...integrationConfig.config,
+        ...(replaced
+          ? integrationConfig.settings
+          : openConfig(integrationConfig)),
         ...newValues,
-      };
+      } as IntegrationConfig;
 
       this.logger.debug(
-        `Merging config - existing keys: ${Object.keys(integrationConfig.config).join(", ")}, new keys: ${Object.keys(newValues).join(", ")}`,
+        `Merging config - existing keys: ${Object.keys(integrationConfig.settings).join(", ")}, new keys: ${Object.keys(newValues).join(", ")}`,
       );
     }
 
@@ -179,15 +195,21 @@ export class TicketIntegrationService {
 
     if (integrationConfig) {
       // Update existing
-      integrationConfig.config = mergedConfig;
+      Object.assign(
+        integrationConfig,
+        sealConfig(integrationConfig.id, mergedConfig),
+      );
       integrationConfig.enabled = enabled;
       integrationConfig.updated_on = now;
     } else {
       // Create new
+      // The credentials are sealed for the row's id, so it is chosen here.
+      const id = randomUUID();
       integrationConfig = this.configRepository.create({
+        id,
         organization: { id: organizationId },
         provider,
-        config: mergedConfig,
+        ...sealConfig(id, mergedConfig),
         enabled,
         created_on: now,
       });
@@ -255,7 +277,7 @@ export class TicketIntegrationService {
     }
 
     const providerInstance = this.getProvider(provider);
-    return providerInstance.testConnection(config.config);
+    return providerInstance.testConnection(openConfig(config));
   }
 
   /**
@@ -298,14 +320,14 @@ export class TicketIntegrationService {
   ): Promise<IntegrationConfig> {
     const saved = await this.getIntegrationConfig(organizationId, provider);
     if (hasCredentials(credentials)) {
-      return withCredentials(saved?.config, credentials);
+      return withCredentials(saved?.settings, credentials);
     }
     if (!saved) {
       throw new NotFoundException(
         `Integration config for ${provider} not found`,
       );
     }
-    return saved.config;
+    return openConfig(saved);
   }
 
   /**
@@ -393,7 +415,7 @@ export class TicketIntegrationService {
       );
     }
 
-    const clickUpConfig = config.config as ClickUpConfig;
+    const clickUpConfig = openConfig(config) as ClickUpConfig;
     if (!clickUpConfig.refresh_token) {
       throw new BadRequestException("No refresh token available");
     }
@@ -413,7 +435,7 @@ export class TicketIntegrationService {
       );
     }
 
-    config.config = clickUpConfig;
+    Object.assign(config, sealConfig(config.id, clickUpConfig));
     config.updated_on = new Date();
     await this.configRepository.save(config);
 
@@ -630,7 +652,7 @@ export class TicketIntegrationService {
     const result = await providerInstance.createExternalTicket(
       ticket,
       await this.ticketContent.bodyOf(ticket),
-      config.config,
+      openConfig(config),
     );
 
     // Create external link
@@ -718,7 +740,7 @@ export class TicketIntegrationService {
       ticket,
       await this.ticketContent.bodyOf(ticket),
       externalLink.external_id,
-      config.config,
+      openConfig(config),
     );
 
     // Update synced_on timestamp
@@ -759,15 +781,14 @@ export class TicketIntegrationService {
       if (!config?.enabled) continue;
 
       // Check if status sync is enabled in config
-      const clickUpConfig = config.config as ClickUpConfig;
-      if (clickUpConfig.sync_status_changes === false) continue;
+      if (config.settings["sync_status_changes"] === false) continue;
 
       try {
         const providerInstance = this.getProvider(link.provider);
         await providerInstance.updateExternalTicketStatus(
           status,
           link.external_id,
-          config.config,
+          openConfig(config),
         );
 
         link.synced_on = new Date();
@@ -850,7 +871,7 @@ export class TicketIntegrationService {
           const providerInstance = this.getProvider(externalLink.provider);
           await providerInstance.deleteExternalTicket(
             externalLink.external_id,
-            config.config,
+            openConfig(config),
           );
         } catch (error) {
           this.logger.error(
@@ -1000,7 +1021,7 @@ export class TicketIntegrationService {
             config: IntegrationConfig,
           ) => Promise<{ status: TicketStatus; externalStatus: string }>;
         }
-      ).getExternalTaskStatus(externalLink.external_id, config.config);
+      ).getExternalTaskStatus(externalLink.external_id, openConfig(config));
 
     // Check what changed
     const statusChanged = ticket.status !== externalStatus;
