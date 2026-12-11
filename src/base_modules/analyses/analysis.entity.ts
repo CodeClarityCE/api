@@ -32,6 +32,9 @@ export enum AnalysisStatus {
   SKIPPED = "skipped",
 }
 
+/** The longest branch or tag name an analysis stores. */
+export const GIT_REF_MAX_LENGTH = 255;
+
 export interface StageBase {
   name: string;
   version: string;
@@ -88,7 +91,7 @@ export class Analysis {
   @ApiProperty()
   @Expose()
   @Column({
-    length: 25,
+    length: GIT_REF_MAX_LENGTH,
   })
   branch!: string;
 
@@ -96,7 +99,7 @@ export class Analysis {
   @Expose()
   @Column({
     type: "varchar",
-    length: 25,
+    length: GIT_REF_MAX_LENGTH,
     nullable: true,
   })
   tag?: string;
