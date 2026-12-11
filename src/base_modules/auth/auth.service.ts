@@ -64,9 +64,16 @@ export class AuthService {
       throw new CannotPerformActionOnSocialAccount();
     }
 
+    const [isValid, authenticatedUser] = await this.validateCredentials(
+      email,
+      password,
+    );
+
+    if (!isValid) throw new WrongCredentials();
+
     if (!user.registration_verified) {
       try {
-        // The answer stays the same when the address already had its share of mails.
+        // Anyone can register an address that is not theirs, so these mails are limited too.
         if (await this.rateLimits.allowVerificationMail(email)) {
           await this.userService.sendUserRegistrationVerificationEmail(email);
         }
@@ -76,12 +83,6 @@ export class AuthService {
       throw new RegistrationNotVerified();
     }
 
-    const [isValid, authenticatedUser] = await this.validateCredentials(
-      email,
-      password,
-    );
-
-    if (!isValid) throw new WrongCredentials();
     return this.startSignIn(authenticatedUser!);
   }
 

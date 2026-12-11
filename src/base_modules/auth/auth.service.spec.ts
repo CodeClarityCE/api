@@ -202,7 +202,11 @@ describe("AuthService", () => {
 
     it("should throw RegistrationNotVerified for unverified users", async () => {
       // Arrange
-      const unverifiedUser = { ...mockUser, registration_verified: false };
+      const unverifiedUser = {
+        ...mockUser,
+        password: await bcrypt.hash("password", 10),
+        registration_verified: false,
+      };
       jest
         .spyOn(usersRepository, "getUserByEmail")
         .mockResolvedValue(unverifiedUser);
@@ -218,6 +222,22 @@ describe("AuthService", () => {
       expect(
         usersService.sendUserRegistrationVerificationEmail,
       ).toHaveBeenCalledWith("test@example.com");
+    });
+
+    it("should send no mail for a wrong password on an unverified account", async () => {
+      jest.spyOn(usersRepository, "getUserByEmail").mockResolvedValue({
+        ...mockUser,
+        password: await bcrypt.hash("password", 10),
+        registration_verified: false,
+      });
+
+      await expect(
+        service.authenticate("test@example.com", "wrong"),
+      ).rejects.toThrow(WrongCredentials);
+
+      expect(
+        usersService.sendUserRegistrationVerificationEmail,
+      ).not.toHaveBeenCalled();
     });
 
     it("should throw WrongCredentials for invalid password", async () => {

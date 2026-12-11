@@ -55,10 +55,10 @@ import {
 } from "./auth.errors";
 import { AuthService } from "./auth.service";
 import { CombinedAuthGuard } from "./guards/combined.guard";
+import { CrossSiteGuard } from "./guards/cross-site.guard";
 import { AuthRateLimit } from "./rate-limits/auth-rate-limit.guard";
 import { AuthRateLimits } from "./rate-limits/auth-rate-limits";
 import {
-  assertNotFromAnotherSite,
   assertSameOrigin,
   clearSessionCookies,
   readCookie,
@@ -121,14 +121,15 @@ export class AuthController {
   @ApiErrorDecorator({ statusCode: 403, errors: [CrossSiteRequestRefused] })
   @NonAuthEndpoint()
   @AuthRateLimit("signIn")
+  // Another site's page must not sign this browser into an account it chose. Guards run from
+  // the bottom up, so a request refused here does not count towards the limits.
+  @UseGuards(CrossSiteGuard)
   @Post("/authenticate")
   async authenticate(
     @Body() body: AuthenticateBody,
     @Req() request: FastifyRequest,
     @Res({ passthrough: true }) reply: FastifyReply,
   ): Promise<TypedResponse<SessionExpiryResponse>> {
-    // Another site's page must not sign this browser into an account it chose.
-    assertNotFromAnotherSite(request.headers);
     const tokens = await this.authService.authenticate(
       body.email,
       body.password,

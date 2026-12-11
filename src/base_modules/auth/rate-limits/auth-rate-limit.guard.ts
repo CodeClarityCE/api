@@ -8,7 +8,7 @@ import {
 } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import { ApiExtraModels, ApiResponse, getSchemaPath } from "@nestjs/swagger";
-import { normalizeIp, ThrottlerGuard } from "@nestjs/throttler";
+import { ThrottlerGuard } from "@nestjs/throttler";
 import type { FastifyReply, FastifyRequest } from "fastify";
 
 import type { DocDecorator } from "src/decorators/DocDecorator";
@@ -20,6 +20,7 @@ import {
   AUTH_RATE_LIMITS,
   type AuthRateLimitKind,
   AuthRateLimits,
+  clientIpKey,
   rateLimitKey,
 } from "./auth-rate-limits";
 import { BoundedThrottlerStorage } from "./bounded-throttler.storage";
@@ -85,7 +86,7 @@ class AuthRateLimitGuard extends ThrottlerGuard {
             name: "ip",
             limit: (context) => limitsOf(context).ip.limit,
             ttl: (context) => limitsOf(context).ip.ttl,
-            getTracker: (req) => normalizeIp((req as FastifyRequest).ip),
+            getTracker: (req) => clientIpKey((req as FastifyRequest).ip),
           },
           {
             name: "account",

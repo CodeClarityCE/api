@@ -37,12 +37,20 @@ export const AUTH_RATE_LIMITS = {
 
 export type AuthRateLimitKind = keyof typeof AUTH_RATE_LIMITS;
 
+// Home lines often get a whole /56, so its addresses count as one client.
+const IPV6_PREFIX = 56;
+
 // How long a client a user signed in from skips that account's limits.
 const KNOWN_CLIENT_TTL = 30 * DAY;
 
 /** The key an email counts under, the same for its case and space variants. */
 export function accountKey(email: string): string {
   return email.replace(/\s+/g, "").toLowerCase();
+}
+
+/** The key a client counts under: its IPv4 address, or its IPv6 /56. */
+export function clientIpKey(ip: string): string {
+  return normalizeIp(ip, IPV6_PREFIX);
 }
 
 /** The storage key of one limit; hashed, so its size does not depend on the request. */
@@ -96,7 +104,7 @@ export class AuthRateLimits {
 }
 
 function clientKey(email: string, ip: string): string {
-  return sha256(`${accountKey(email)}:${normalizeIp(ip)}`);
+  return sha256(`${accountKey(email)}:${clientIpKey(ip)}`);
 }
 
 function sha256(value: string): string {

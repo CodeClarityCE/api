@@ -189,11 +189,40 @@ describe("Rate limits on the public auth and mail routes (e2e)", () => {
       expect(response.statusCode).toBe(201);
     });
 
-    it("sends at most 10 verification mails in 15 minutes to an unverified account", async () => {
+    it("does not count sign-ins another site's page sends", async () => {
+      for (let n = 0; n < 25; n++) {
+        const response = await testHelper.makeRequest(
+          "POST",
+          "/auth/authenticate",
+          { email: OWNER, password: "wrong" },
+          { "x-forwarded-for": ip(1), "sec-fetch-site": "cross-site" },
+        );
+        expect(response.statusCode).toBe(403);
+      }
+
+      expect((await signIn(OWNER, ip(1))).statusCode).toBe(400);
+    });
+
+    it("answers a wrong password on an unverified account like any other, and sends no mail", async () => {
       await saveUnverified(OWNER);
 
       for (let n = 0; n < 12; n++) {
-        const response = await signIn(OWNER, ip(n));
+        const response = await signIn(OWNER, ip(1));
+        expect(response.statusCode).toBe(400);
+        expect(response.json().error_code).toBe("WrongCredentials");
+      }
+
+      expect(confirmationMails).toHaveLength(0);
+      expect((await resendVerification(OWNER, ip(2))).statusCode).toBe(201);
+      expect(confirmationMails).toHaveLength(1);
+    });
+
+    // Anyone can register someone else's address, so they know the password of that account.
+    it("sends at most 10 verification mails in 15 minutes for right passwords on an unverified account", async () => {
+      await saveUnverified(OWNER);
+
+      for (let n = 0; n < 12; n++) {
+        const response = await signIn(OWNER, ip(1), PASSWORD);
         expect(response.json().error_code).toBe("RegistrationNotVerified");
       }
 
@@ -271,14 +300,20 @@ describe("Rate limits on the public auth and mail routes (e2e)", () => {
       expectLimited(await send(21), 60);
     });
 
-    it("counts an IPv6 /64 as one client", async () => {
+    it("counts an IPv6 /56 as one client", async () => {
       await allowed(20, (n) =>
-        signIn(`nobody${n}@example.com`, `2001:db8:0:1::${n + 1}`),
+        signIn(
+          `nobody${n}@example.com`,
+          `2001:db8:0:1${n.toString(16).padStart(2, "0")}::1`,
+        ),
       );
 
-      expectLimited(await signIn("nobody@example.com", "2001:db8:0:1::ff"), 60);
+      expectLimited(
+        await signIn("nobody@example.com", "2001:db8:0:1ff::1"),
+        60,
+      );
       expect(
-        (await signIn("nobody@example.com", "2001:db8:0:2::1")).statusCode,
+        (await signIn("nobody@example.com", "2001:db8:0:200::1")).statusCode,
       ).toBe(400);
     });
   });
