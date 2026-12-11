@@ -177,7 +177,7 @@ describe("Analysing an upload with an Organization token (e2e)", () => {
     ]);
   });
 
-  // Names every object inherits; the option name is unique, so a write to a global is harmless.
+  // Step names that match built-in object members.
   it.each(["constructor", "toString"])(
     "a step named %s has its required options checked",
     async (name) => {
