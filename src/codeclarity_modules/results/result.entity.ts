@@ -1,5 +1,5 @@
 import { ApiProperty } from "@nestjs/swagger";
-import { Expose } from "class-transformer";
+import { Expose, Transform } from "class-transformer";
 import {
   Column,
   Entity,
@@ -11,6 +11,8 @@ import {
 
 import type { Analysis } from "../../base_modules/analyses/analysis.entity";
 
+import { withoutErrors } from "./result-output";
+
 @Entity()
 export class Result {
   @PrimaryGeneratedColumn("uuid")
@@ -18,6 +20,8 @@ export class Result {
 
   @ApiProperty()
   @Expose()
+  // Responses leave out the plugin's error list
+  @Transform(({ value }) => withoutErrors(value), { toPlainOnly: true })
   @Column("jsonb")
   result!: ResultObject;
 
