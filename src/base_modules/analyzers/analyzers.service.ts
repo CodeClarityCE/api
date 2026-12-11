@@ -151,6 +151,8 @@ export class AnalyzersService {
    * @param analyzerId - ID of the analyzer to be updated.
    * @param analyzerData - Updated data for the analyzer.
    * @param user - Authenticated user updating the analyzer.
+   * @throws {AnalyzerDoesNotExist} If there is no such analyzer
+   * @throws {NotAuthorized} If the analyzer is global or another organization's
    */
   async update(
     orgId: string,
@@ -165,6 +167,10 @@ export class AnalyzersService {
       MemberRole.ADMIN,
     );
     const analyzer = await this.analyzersRepository.getAnalyzerById(analyzerId);
+
+    // Verify that the organization owns the analyzer
+    await this.analyzersRepository.assertOwnedByOrg(analyzerId, orgId);
+
     // An older analyzer saved before the rules existed can still be renamed.
     if (!samePlugins(analyzer.steps, analyzerData.steps)) {
       await this.assertRunnable(analyzerData.steps);
@@ -300,6 +306,7 @@ export class AnalyzersService {
    * @param orgId - ID of the organization containing the analyzer to delete.
    * @param id - ID of the analyzer to be deleted.
    * @param user - Authenticated user deleting the analyzer.
+   * @throws {NotAuthorized} If the analyzer is global or another organization's
    * @throws {EntityInUse} If a PENDING or RUNNING experiment uses the analyzer
    */
   async delete(
@@ -314,8 +321,8 @@ export class AnalyzersService {
       MemberRole.ADMIN,
     );
 
-    // Verify that the specified analyzer belongs to the organization
-    await this.analyzersRepository.doesAnalyzerBelongToOrg(id, orgId);
+    // Verify that the organization owns the analyzer
+    await this.analyzersRepository.assertOwnedByOrg(id, orgId);
 
     // An experiment still to run needs its analyzer; finished ones keep a step snapshot
     await assertNotUsedByExperiments(this.experimentRepository, {

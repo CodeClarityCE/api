@@ -270,6 +270,7 @@ describe("AnalysesService.create against Postgres", () => {
       language_config: {
         javascript: { plugins: ["js-sbom", "vuln-finder", "license-finder"] },
       },
+      organization: { id: orgId },
     } as unknown as Analyzer);
 
     const analysisId = await service.create(

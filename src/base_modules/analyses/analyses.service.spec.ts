@@ -185,6 +185,7 @@ describe("AnalysesService", () => {
           provide: AnalyzersRepository,
           useValue: {
             getAnalyzerById: jest.fn(),
+            doesAnalyzerBelongToOrg: jest.fn(),
           },
         },
         {
