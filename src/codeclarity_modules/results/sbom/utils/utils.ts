@@ -23,6 +23,7 @@ import {
   PluginResultNotAvailable,
   UnknownWorkspace,
 } from "src/types/error.types";
+import { ownValue } from "src/utils/own-value";
 
 import { VulnerabilitiesUtilsService } from "../../vulnerabilities/utils/utils.service";
 
@@ -75,7 +76,7 @@ export class SbomUtilsService {
     const sbom: SBOMOutput = await this.getSbomResult(analysis_id);
 
     // Validate that the workspace exists
-    if (!(workspace in sbom.workspaces)) {
+    if (!Object.hasOwn(sbom.workspaces, workspace)) {
       throw new UnknownWorkspace();
     }
     // Generate the list of deps (SBOM)
@@ -216,10 +217,12 @@ export class SbomUtilsService {
     });
 
     // Merge workspaces
-    for (const workspace of allWorkspaces) {
-      const mergedWorkspace = this.mergeWorkspaceData(workspace, pluginResults);
-      baseSbom.workspaces[workspace] = mergedWorkspace;
-    }
+    baseSbom.workspaces = Object.fromEntries(
+      [...allWorkspaces].map((workspace) => [
+        workspace,
+        this.mergeWorkspaceData(workspace, pluginResults),
+      ]),
+    );
 
     // Update analysis info to reflect merged status
     baseSbom.analysis_info = {
@@ -241,19 +244,21 @@ export class SbomUtilsService {
     workspace: string,
     pluginResults: { plugin: string; sbom: SBOMOutput; ecosystem: string }[],
   ): WorkSpaceData {
-    const mergedDependencies: Record<string, Record<string, Dependency>> = {};
+    const mergedDependencies = new Map<string, Map<string, Dependency>>();
     const mergedStartDependencies: WorkSpaceDependency[] = [];
     const mergedStartDevDependencies: WorkSpaceDependency[] = [];
 
     for (const { sbom, ecosystem, plugin } of pluginResults) {
-      const workspaceData = sbom.workspaces[workspace];
+      const workspaceData = ownValue(sbom.workspaces, workspace);
       if (!workspaceData) continue;
 
       // Merge dependencies with ecosystem tracking
       for (const [depName, versions] of Object.entries(
         workspaceData.dependencies || {},
       )) {
-        mergedDependencies[depName] ??= {};
+        const mergedVersions =
+          mergedDependencies.get(depName) ?? new Map<string, Dependency>();
+        mergedDependencies.set(depName, mergedVersions);
 
         for (const [version, dependency] of Object.entries(versions)) {
           // Add ecosystem and source plugin information
@@ -264,7 +269,7 @@ export class SbomUtilsService {
             package_manager: sbom.analysis_info.package_manager,
           };
 
-          mergedDependencies[depName][version] = enhancedDependency;
+          mergedVersions.set(version, enhancedDependency);
         }
       }
 
@@ -291,7 +296,12 @@ export class SbomUtilsService {
     }
 
     return {
-      dependencies: mergedDependencies,
+      dependencies: Object.fromEntries(
+        [...mergedDependencies].map(([depName, versions]) => [
+          depName,
+          Object.fromEntries(versions),
+        ]),
+      ),
       start: startObj,
     };
   }
@@ -309,32 +319,32 @@ export class SbomUtilsService {
     for (const [workspaceName, workspaceData] of Object.entries(
       filteredSbom.workspaces,
     )) {
-      const filteredDependencies: Record<
-        string,
-        Record<string, Dependency>
-      > = {};
+      const filteredDependencies: [string, Record<string, Dependency>][] = [];
 
       // Filter dependencies by ecosystem
       for (const [depName, versions] of Object.entries(
         workspaceData.dependencies || {},
       )) {
-        const filteredVersions: Record<string, Dependency> = {};
+        const filteredVersions: [string, Dependency][] = [];
 
         for (const [version, dependency] of Object.entries(versions)) {
           const enhancedDep = dependency as EnhancedDependency;
           if (enhancedDep.ecosystem === ecosystem) {
-            filteredVersions[version] = dependency;
+            filteredVersions.push([version, dependency]);
           }
         }
 
-        if (Object.keys(filteredVersions).length > 0) {
-          filteredDependencies[depName] = filteredVersions;
+        if (filteredVersions.length > 0) {
+          filteredDependencies.push([
+            depName,
+            Object.fromEntries(filteredVersions),
+          ]);
         }
       }
 
       filteredSbom.workspaces[workspaceName] = {
         ...workspaceData,
-        dependencies: filteredDependencies,
+        dependencies: Object.fromEntries(filteredDependencies),
       };
     }
 
@@ -348,12 +358,14 @@ export class SbomUtilsService {
     dependency_version: string,
     sbom: SBOMOutput,
   ): Promise<DependencyDetails> {
-    const workspaceData = sbom.workspaces[workspace];
+    const workspaceData = ownValue(sbom.workspaces, workspace);
     if (!workspaceData) {
       throw new UnknownWorkspace();
     }
-    const dependency =
-      workspaceData.dependencies[dependency_name]?.[dependency_version];
+    const dependency = ownValue(
+      ownValue(workspaceData.dependencies, dependency_name),
+      dependency_version,
+    );
     if (!dependency) {
       throw new EntityNotFound();
     }
@@ -446,7 +458,7 @@ export class SbomUtilsService {
   ): Promise<void> {
     const vulns: VulnsOutput =
       await this.vulnerabilitiesUtilsService.getVulnsResult(analysis_id);
-    const workspaceVulns = vulns.workspaces[workspace];
+    const workspaceVulns = ownValue(vulns.workspaces, workspace);
     if (!workspaceVulns) {
       throw new UnknownWorkspace();
     }

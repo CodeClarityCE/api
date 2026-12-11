@@ -1,10 +1,11 @@
+import { ownValue } from "src/utils/own-value";
+
 /**
  * Ecosystem Mapper for SBOM Multi-Language Support
  *
  * This service maps SBOM plugins to their corresponding package ecosystems.
  * Designed to be easily extensible for future language support.
  */
-
 import type { EcosystemInfo } from "./ecosystem-shared";
 
 // Extended interface that includes the RegExp pattern for runtime use
@@ -71,7 +72,7 @@ export class EcosystemMapper {
    * Gets ecosystem info for a given plugin name
    */
   static getEcosystemInfo(pluginName: string): EcosystemInfoRuntime | null {
-    return PLUGIN_ECOSYSTEM_MAP[pluginName] ?? null;
+    return ownValue(PLUGIN_ECOSYSTEM_MAP, pluginName) ?? null;
   }
 
   /**
@@ -142,7 +143,7 @@ export class EcosystemMapper {
         gem: "rubygems",
       };
 
-      return purlToEcosystem[type] ?? null;
+      return ownValue(purlToEcosystem, type) ?? null;
     } catch {
       return null;
     }

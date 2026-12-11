@@ -123,7 +123,9 @@ describe("Analysing an upload with an Organization token (e2e)", () => {
     expect(found).toEqual(["project.zip"]);
   });
 
-  async function createAnalyzer(): Promise<string> {
+  async function createAnalyzer(
+    step: { name: string; config: object } = { name: "js-sbom", config: {} },
+  ): Promise<string> {
     const response = await testHelper.makeAuthenticatedRequest(
       "POST",
       `/org/${admin.organization.id}/analyzers`,
@@ -131,16 +133,7 @@ describe("Analysing an upload with an Organization token (e2e)", () => {
       {
         name: "CI Analyzer",
         description: "Analyzer for pipelines",
-        steps: [
-          [
-            {
-              name: "js-sbom",
-              version: "1.0.0",
-              config: {},
-              persistant_config: {},
-            },
-          ],
-        ],
+        steps: [[{ ...step, version: "1.0.0", persistant_config: {} }]],
       },
     );
     return response.json().id;
@@ -183,6 +176,40 @@ describe("Analysing an upload with an Organization token (e2e)", () => {
       expect.objectContaining({ blame_on_token_name: "ci-analyze" }),
     ]);
   });
+
+  // Step names that match built-in object members.
+  it.each(["constructor", "toString"])(
+    "a step named %s has its required options checked",
+    async (name) => {
+      const option = `probe_${randomUUID()}`;
+      const inherited = ({} as Record<string, object>)[name]!;
+      const analyzerId = await createAnalyzer({
+        name,
+        config: { [option]: { required: true } },
+      });
+      const secret = await issueToken("analyze");
+      const projectId = (await createUploadProject(secret)).json().id;
+      const start = (config: object): Promise<any> =>
+        testHelper.makeAuthenticatedRequest(
+          "POST",
+          `/org/${admin.organization.id}/projects/${projectId}/analyses`,
+          secret,
+          { analyzer_id: analyzerId, branch: "main", config },
+        );
+
+      try {
+        const refused = await start({});
+
+        expect(Object.hasOwn(inherited, option)).toBe(false);
+        expect(refused.statusCode).toBe(400);
+        expect(refused.json().error_code).toBe(
+          "AnaylzerMissingConfigAttribute",
+        );
+      } finally {
+        Reflect.deleteProperty(inherited, option);
+      }
+    },
+  );
 
   it("a read token cannot start an analysis", async () => {
     const analyzerId = await createAnalyzer();

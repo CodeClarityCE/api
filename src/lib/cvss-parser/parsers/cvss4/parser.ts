@@ -2,6 +2,7 @@
  * @author Herzog Cédric
  * Spec: https://www.first.org/cvss/v4.0/specification-document
  */
+import { ownValue } from "src/utils/own-value";
 
 import {
   AttackComplexity,
@@ -483,7 +484,7 @@ export class CVSS4VectorParser {
       },
     };
 
-    const handler = metricHandlers[metricId];
+    const handler = ownValue(metricHandlers, metricId);
     if (handler) {
       handler();
     }

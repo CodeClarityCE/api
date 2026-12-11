@@ -24,6 +24,7 @@ import {
   TicketEventType,
 } from "src/codeclarity_modules/tickets/ticket-event.entity";
 import { EntityNotFound } from "src/types/error.types";
+import { ownValue } from "src/utils/own-value";
 
 import { AiScanFinding } from "./ai-scan-finding.entity";
 import { AiScanFindingReview } from "./ai-scan-finding-review.entity";
@@ -358,7 +359,7 @@ export class AiScanFindingsService {
         description: body.description,
         status: TicketStatus.OPEN,
         priority:
-          (severity ? PRIORITY_OF_SEVERITY[severity] : undefined) ??
+          (severity ? ownValue(PRIORITY_OF_SEVERITY, severity) : undefined) ??
           TicketPriority.LOW,
         type: TicketType.AI_FINDING,
         ...(severity ? { severity_class: severity.toUpperCase() } : {}),

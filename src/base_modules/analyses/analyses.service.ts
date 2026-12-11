@@ -18,6 +18,7 @@ import {
 } from "src/base_modules/organizations/log/organizationLogger.service";
 import { ActionType } from "src/base_modules/organizations/log/orgAuditLog.types";
 import { MemberRole } from "src/base_modules/organizations/memberships/orgMembership.types";
+import { IntegrationProvider } from "src/base_modules/projects/project.entity";
 import {
   BatchItemResult,
   BatchResponse,
@@ -37,6 +38,7 @@ import {
   TypedPaginatedData,
 } from "src/types/pagination.types";
 import { AnalysisStartMessageCreate } from "src/types/rabbitMqMessages.types";
+import { ownValue } from "src/utils/own-value";
 import { resolvePage } from "src/utils/pagination";
 
 import {
@@ -55,6 +57,7 @@ import {
 import { AnalysesRepository, AnalysisWrites } from "./analyses.repository";
 import { analysisOutcome } from "./analysis-outcome";
 import { AnalysisPublisher } from "./analysis-publisher";
+import { withSourceFolder } from "./source-folder";
 
 /** Configuration option for an analyzer step */
 interface AnalyzerStepConfigOption {
@@ -180,14 +183,12 @@ export class AnalysesService {
       }
     }
 
-    // Initialize an object to hold the configuration structure for the analyzer steps
-    const config_structure: Record<
-      string,
-      Record<string, AnalyzerStepConfigOption>
-    > = {};
-
-    // Initialize an object to hold the final configuration provided by the user
-    const config: Record<string, Record<string, unknown>> = {};
+    // The options each analyzer step declares, by step name
+    const stepOptions: {
+      plugin: string;
+      option: string;
+      required: boolean | undefined;
+    }[] = [];
 
     // Array to store stages of the analysis process
     const stages: AnalysisStage[][] = [];
@@ -215,13 +216,9 @@ export class AnalysesService {
           Config: {},
         });
 
-        // If the step requires configuration, add it to the config_structure object
-        if (step.config) {
-          for (const [key, value] of Object.entries(step.config)) {
-            config_structure[step.name] ??= {};
-            config_structure[step.name]![key] =
-              value as AnalyzerStepConfigOption;
-          }
+        for (const [option, value] of Object.entries(step.config ?? {})) {
+          const required = (value as AnalyzerStepConfigOption | null)?.required;
+          stepOptions.push({ plugin: step.name, option, required });
         }
       }
 
@@ -231,28 +228,25 @@ export class AnalysesService {
 
     dropRetiredConfig(analysisData.config);
 
-    // Merge user-provided configuration with default or existing configuration
-    for (const [pluginName, pluginConfig] of Object.entries(
+    // The server names the source folder, whatever the client sent
+    const requestedConfig = withSourceFolder(
       analysisData.config,
-    )) {
-      for (const [key, value] of Object.entries(pluginConfig)) {
-        config[pluginName] ??= {};
-        config[pluginName][key] = value;
-      }
-    }
+      applicableSteps.flat().map((step) => step.name),
+      {
+        organizationId: organization.id,
+        projectId: project.id,
+        branch: analysisData.branch,
+        commitHash: analysisData.commit_hash,
+        uploaded: project.type === IntegrationProvider.FILE,
+      },
+    );
 
     // Validate the configuration provided by the user against the required attributes
-    for (const [pluginName, plugin_config] of Object.entries(
-      config_structure,
-    )) {
-      for (const [key] of Object.entries(plugin_config)) {
-        const config_element = config_structure[pluginName]?.[key];
-        if (config_element?.required && !config[pluginName]?.[key]) {
-          throw new AnaylzerMissingConfigAttribute({
-            plugin: pluginName,
-            option: key,
-          });
-        }
+    const sentConfig = new Map(Object.entries(requestedConfig));
+    for (const { plugin, option, required } of stepOptions) {
+      const sent = new Map(Object.entries(sentConfig.get(plugin) ?? {}));
+      if (required && !sent.get(option)) {
+        throw new AnaylzerMissingConfigAttribute({ plugin, option });
       }
     }
 
@@ -260,7 +254,7 @@ export class AnalysesService {
     const analysis = new Analysis();
     analysis.status = AnalysisStatus.REQUESTED;
     analysis.stage = 0;
-    analysis.config = analysisData.config;
+    analysis.config = requestedConfig;
     analysis.steps = stages;
     if (analysisData.tag !== undefined) {
       analysis.tag = analysisData.tag;
@@ -446,16 +440,20 @@ export class AnalysesService {
         x: "Latest",
         y: "Vulnerabilities",
         v: shownByDefault(
-          vulnOutput.workspaces[vulnOutput.analysis_info.default_workspace_name]
-            ?.Vulnerabilities ?? [],
+          ownValue(
+            vulnOutput.workspaces,
+            vulnOutput.analysis_info.default_workspace_name,
+          )?.Vulnerabilities ?? [],
         ).length,
       },
       {
         x: "Latest",
         y: "Dependencies",
         v: Object.keys(
-          sbomOutput.workspaces[vulnOutput.analysis_info.default_workspace_name]
-            ?.dependencies ?? {},
+          ownValue(
+            sbomOutput.workspaces,
+            vulnOutput.analysis_info.default_workspace_name,
+          )?.dependencies ?? {},
         ).length,
       },
       {
@@ -795,6 +793,22 @@ export class AnalysesService {
 
     // Get the analysis and update scheduling fields
     const analysis = await this.analysesRepository.getAnalysisById(analysisId);
+    const organization =
+      await this.organizationsRepository.getOrganizationById(orgId);
+    const project = await this.projectsRepository.getProjectById(projectId);
+
+    // Scheduled runs copy this config, so it must name the project's own source folder
+    analysis.config = withSourceFolder(
+      analysis.config,
+      analysis.steps.flat().map((step) => step.Name),
+      {
+        organizationId: organization.id,
+        projectId: project.id,
+        branch: analysis.branch,
+        commitHash: analysis.commit_hash,
+        uploaded: project.type === IntegrationProvider.FILE,
+      },
+    );
 
     analysis.schedule_type =
       (scheduleData.schedule_type as Analysis["schedule_type"]) ?? "once";
@@ -903,10 +917,11 @@ export class AnalysesService {
     }
 
     // Get all plugins that should run for the detected languages
+    const configs = new Map(Object.entries(languageConfig));
     const applicablePlugins = new Set<string>();
 
     for (const language of detectedLanguages) {
-      const langConfig = languageConfig[language];
+      const langConfig = configs.get(language);
       if (langConfig) {
         langConfig.plugins.forEach((plugin) => applicablePlugins.add(plugin));
       }
@@ -914,7 +929,7 @@ export class AnalysesService {
 
     // If no applicable plugins found, fallback to JavaScript plugins
     if (applicablePlugins.size === 0) {
-      const jsConfig = languageConfig["javascript"];
+      const jsConfig = configs.get("javascript");
       if (jsConfig) {
         jsConfig.plugins.forEach((plugin) => applicablePlugins.add(plugin));
       }
