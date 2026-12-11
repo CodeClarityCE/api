@@ -84,7 +84,7 @@ export class AnalyzersRepository {
   }
 
   /**
-   * Checks whether an Analyzer with a given ID belongs to an Organization with a given ID.
+   * Checks whether an Organization may read and run an Analyzer: its own or a global one.
    * Throws a NotAuthorized error if the Analyzer does not belong to the Organization.
    *
    * @param analyzerId - The ID of the Analyzer.
@@ -113,6 +113,24 @@ export class AnalyzersRepository {
       where: { id: analyzerId, organization: { id: orgId } },
     });
     if (!analyzer) {
+      throw new NotAuthorized();
+    }
+  }
+
+  /**
+   * Checks that an Organization owns an Analyzer, so it may change or delete it.
+   * Throws a NotAuthorized error for a global Analyzer or another Organization's.
+   *
+   * @param analyzerId - The ID of the Analyzer.
+   * @param orgId - The ID of the Organization.
+   */
+  async assertOwnedByOrg(analyzerId: string, orgId: string): Promise<void> {
+    const owned = await this.analyzerRepository.existsBy({
+      id: analyzerId,
+      global: false,
+      organization: { id: orgId },
+    });
+    if (!owned) {
       throw new NotAuthorized();
     }
   }

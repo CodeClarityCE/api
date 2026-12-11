@@ -99,8 +99,8 @@ export class AnalysesService {
 
   /**
    * Create/start an analysis
-   * @throws {NotAuthorized} In case the user is not allowed to perform the action on the org
-   * @throws {AnalyzerDoesNotExist} In case the referenced analyzer does not exist on the org
+   * @throws {NotAuthorized} In case the user is not allowed to perform the action on the org,
+   * or the analyzer is neither the org's own nor global
    * @throws {AnaylzerMissingConfigAttribute} In case config options required by the analyzer were not provided
    * @throws {AnalyzerUnavailable} In case a plugin of the analyzer cannot run on this instance
    * @param orgId The id of the organization to which the project belongs
@@ -127,6 +127,12 @@ export class AnalysesService {
 
     // Verify that the project belongs to the specified organization
     await this.projectsRepository.doesProjectBelongToOrg(projectId, orgId);
+
+    // Verify that the analyzer is the organization's own or a global one
+    await this.analyzersRepository.doesAnalyzerBelongToOrg(
+      analysisData.analyzer_id,
+      orgId,
+    );
 
     // Retrieve the analyzer details based on the provided analyzer ID
     const analyzer = await this.analyzersRepository.getAnalyzerById(
