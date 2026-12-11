@@ -31,6 +31,23 @@ describe("deriveLanguages", () => {
       },
     });
   });
+
+  it.each(["constructor", "toString", "__proto__", "ruby"])(
+    "lists the plugins of a producer named %s-sbom",
+    (language) => {
+      const producer = `${language}-sbom`;
+      const steps = [[step(producer)], [step("codeql")]];
+
+      const derived = deriveLanguages(steps, [], plugins);
+
+      expect(derived.supported_languages).toEqual([language]);
+      expect(Object.entries(derived.language_config)).toEqual([
+        [language, { plugins: [producer, "codeql"] }],
+      ]);
+      const kept = deriveLanguages([[step("codeql")]], [language], plugins);
+      expect(kept.supported_languages).toEqual([language]);
+    },
+  );
 });
 
 describe("languagesToSync", () => {

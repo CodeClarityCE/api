@@ -1,3 +1,4 @@
+import { ownValue } from "src/utils/own-value";
 const PURL_TYPES: Record<string, string> = {
   npm: "npm",
   packagist: "composer",
@@ -11,7 +12,7 @@ export function packageUrl(
   version: string,
   ecosystem: string | undefined,
 ): string {
-  const type = PURL_TYPES[ecosystem ?? "npm"] ?? "generic";
+  const type = ownValue(PURL_TYPES, ecosystem ?? "npm") ?? "generic";
   const path = (type === "pypi" ? name.toLowerCase().replace(/_/g, "-") : name)
     .split("/")
     .map(encodeURIComponent)
@@ -31,5 +32,5 @@ const SBOM_ECOSYSTEMS: Record<string, string> = {
 export function sbomEcosystemOf(
   osvEcosystem: string | null | undefined,
 ): string | undefined {
-  return osvEcosystem ? SBOM_ECOSYSTEMS[osvEcosystem] : undefined;
+  return osvEcosystem ? ownValue(SBOM_ECOSYSTEMS, osvEcosystem) : undefined;
 }

@@ -38,6 +38,7 @@ import {
   TypedPaginatedData,
 } from "src/types/pagination.types";
 import { AnalysisStartMessageCreate } from "src/types/rabbitMqMessages.types";
+import { ownValue } from "src/utils/own-value";
 import { resolvePage } from "src/utils/pagination";
 
 import {
@@ -439,16 +440,20 @@ export class AnalysesService {
         x: "Latest",
         y: "Vulnerabilities",
         v: shownByDefault(
-          vulnOutput.workspaces[vulnOutput.analysis_info.default_workspace_name]
-            ?.Vulnerabilities ?? [],
+          ownValue(
+            vulnOutput.workspaces,
+            vulnOutput.analysis_info.default_workspace_name,
+          )?.Vulnerabilities ?? [],
         ).length,
       },
       {
         x: "Latest",
         y: "Dependencies",
         v: Object.keys(
-          sbomOutput.workspaces[vulnOutput.analysis_info.default_workspace_name]
-            ?.dependencies ?? {},
+          ownValue(
+            sbomOutput.workspaces,
+            vulnOutput.analysis_info.default_workspace_name,
+          )?.dependencies ?? {},
         ).length,
       },
       {

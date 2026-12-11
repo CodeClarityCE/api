@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 
 import { OwaspTop10Info } from "src/codeclarity_modules/knowledge/owasp/owasp.types";
 import { EntityNotFound } from "src/types/error.types";
+import { ownValue } from "src/utils/own-value";
 
 const owaspData: Record<string, OwaspTop10Info> = {
   // OWASP Top 10 2021
@@ -81,9 +82,8 @@ export class OWASPRepository {
   getOwaspTop10CategoryInfo(
     owasp_top_10_cwe_list_id: string,
   ): OwaspTop10Info | null {
-    if (owasp_top_10_cwe_list_id in owaspData) {
-      return owaspData[owasp_top_10_cwe_list_id]!;
-    }
-    throw new EntityNotFound();
+    const info = ownValue(owaspData, owasp_top_10_cwe_list_id);
+    if (!info) throw new EntityNotFound();
+    return info;
   }
 }

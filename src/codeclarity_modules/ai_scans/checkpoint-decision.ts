@@ -1,3 +1,4 @@
+import { ownValue } from "src/utils/own-value";
 // Mirrors CheckDecision in service-ai-scan's internal/pipeline/checkpoint.go; keep both in step.
 
 // Exposures a slice may have, as in the service's config.go.
@@ -181,7 +182,7 @@ function checkMarks(
     }
   }
   for (const k of markKeys(view, d)) {
-    if (!(k in marks)) c.errs.push(`missing mark for ${k}`);
+    if (!Object.hasOwn(marks, k)) c.errs.push(`missing mark for ${k}`);
   }
 }
 
@@ -205,7 +206,7 @@ export function checkDecision(
     catalog: view.catalog ?? [],
   };
   for (const it of view.items ?? []) {
-    c.ids[it.type]?.add(it.id);
+    ownValue(c.ids, it.type)?.add(it.id);
     for (const a of it.also ?? []) c.ids["finding"]!.add(a);
   }
   const byKind = BY_KIND[d.kind ?? ""];
@@ -215,7 +216,7 @@ export function checkDecision(
     if (blank(g.text)) c.errs.push("guidance needs text");
     const kind = g.target?.kind ?? "";
     const id = g.target?.id ?? "";
-    const ids = kind === "gap" ? undefined : c.ids[kind];
+    const ids = kind === "gap" ? undefined : ownValue(c.ids, kind);
     const known =
       ids !== undefined &&
       (ids.has(id) || (kind === "slice" && c.active.has(id)));

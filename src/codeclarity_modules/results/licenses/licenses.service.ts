@@ -16,6 +16,7 @@ import {
 import { paginate } from "src/codeclarity_modules/results/utils/utils";
 import { PaginatedResponse } from "src/types/apiResponses.types";
 import { UnknownWorkspace } from "src/types/error.types";
+import { ownValue } from "src/utils/own-value";
 
 import { AnalysisResultsService } from "../results.service";
 import { SbomUtilsService } from "../sbom/utils/utils";
@@ -80,7 +81,7 @@ export class LicensesService {
       await this.licensesUtilsService.getLicensesResult(analysisId);
 
     // Validate that the workspace exists
-    if (!(workspace in licensesOutput.workspaces)) {
+    if (!Object.hasOwn(licensesOutput.workspaces, workspace)) {
       throw new Error(`Workspace "${workspace}" not found`);
     }
 
@@ -93,8 +94,11 @@ export class LicensesService {
       );
     }
 
-    const licensesWorkspaceInfo = licensesOutput.workspaces[workspace]!;
-    const licenseMap: Record<string, LicenseInfo> = {};
+    const licensesWorkspaceInfo = ownValue(
+      licensesOutput.workspaces,
+      workspace,
+    )!;
+    const licenseMap = new Map<string, LicenseInfo>();
 
     // Ensure LicensesDepMap exists and is an object
     if (
@@ -113,8 +117,10 @@ export class LicensesService {
           licensesWorkspaceInfo.LicenseComplianceViolations?.includes(
             licenseId,
           ) ?? false,
-        unable_to_infer:
-          licenseId in (licensesWorkspaceInfo.NonSpdxLicensesDepMap ?? {}),
+        unable_to_infer: Object.hasOwn(
+          licensesWorkspaceInfo.NonSpdxLicensesDepMap ?? {},
+          licenseId,
+        ),
         name: "",
         description: "",
         deps_using_license: Array.from(new Set(depsUsingLicense)),
@@ -147,7 +153,7 @@ export class LicensesService {
         licenseInfo.description = "License information not available";
         licenseInfo.license_category = "Unknown";
       }
-      licenseMap[licenseId] = licenseInfo;
+      licenseMap.set(licenseId, licenseInfo);
     }
     // Ensure NonSpdxLicensesDepMap exists before iterating
     if (
@@ -157,22 +163,24 @@ export class LicensesService {
       for (const [licenseId, depsUsingLicense] of Object.entries(
         licensesWorkspaceInfo.NonSpdxLicensesDepMap,
       )) {
-        licenseMap[licenseId] = {
+        licenseMap.set(licenseId, {
           id: licenseId,
           license_compliance_violation:
             licensesWorkspaceInfo.LicenseComplianceViolations?.includes(
               licenseId,
             ) ?? false,
-          unable_to_infer:
-            licenseId in (licensesWorkspaceInfo.NonSpdxLicensesDepMap ?? {}),
+          unable_to_infer: Object.hasOwn(
+            licensesWorkspaceInfo.NonSpdxLicensesDepMap ?? {},
+            licenseId,
+          ),
           ...nonSpdxLicenseText(licenseId),
           deps_using_license: Array.from(new Set(depsUsingLicense)),
           license_category: "",
-        };
+        });
       }
     }
 
-    const licenseInfoArray: LicenseInfo[] = Object.values(licenseMap);
+    const licenseInfoArray: LicenseInfo[] = [...licenseMap.values()];
 
     const [filtered, filterCount] = filter(
       licenseInfoArray,
@@ -213,25 +221,27 @@ export class LicensesService {
       await this.sbomUtilsService.getMergedSbomResults(analysisId);
     const packageManagerOf = (depName: string): string =>
       pluginResults.find(({ sbom }) =>
-        Object.values(sbom.workspaces).some(
-          (ws) => depName in (ws.dependencies ?? {}),
+        Object.values(sbom.workspaces).some((ws) =>
+          Object.hasOwn(ws.dependencies ?? {}, depName),
         ),
       )?.sbom.analysis_info.package_manager ??
       mergedSbom.analysis_info.package_manager;
 
     // Validate that the workspace exists
-    if (!(workspace in licensesOutput.workspaces)) {
+    if (!Object.hasOwn(licensesOutput.workspaces, workspace)) {
       throw new UnknownWorkspace();
     }
 
-    const licensesWorkspaceInfo = licensesOutput.workspaces[workspace]!;
+    const licensesWorkspaceInfo = ownValue(
+      licensesOutput.workspaces,
+      workspace,
+    )!;
 
     const allDeps = new Set<string>();
 
-    if (license in licensesWorkspaceInfo.LicensesDepMap) {
-      for (const dep of licensesWorkspaceInfo.LicensesDepMap[license]!) {
-        allDeps.add(dep);
-      }
+    for (const dep of ownValue(licensesWorkspaceInfo.LicensesDepMap, license) ??
+      []) {
+      allDeps.add(dep);
     }
 
     const depShortInfoMap: Record<string, DepShortInfo> = {};

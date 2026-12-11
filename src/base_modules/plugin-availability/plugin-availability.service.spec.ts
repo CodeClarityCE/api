@@ -60,6 +60,14 @@ describe("PluginAvailabilityService", () => {
     });
   });
 
+  it("says a stopped plugin is down whatever its name", async () => {
+    const names = ["constructor", "toString", "__proto__"];
+    await expect(service.ofAnalyzer(steps(names))).resolves.toMatchObject({
+      state: "down",
+      plugins: names,
+    });
+  });
+
   it("names every stopped default plugin", async () => {
     probe.consumers.set("js-sbom", 0);
     probe.consumers.set("license-finder", 0);
