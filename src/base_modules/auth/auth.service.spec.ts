@@ -13,6 +13,8 @@ import { UsersService } from "../users/users.service";
 import { RegistrationNotVerified, WrongCredentials } from "./auth.errors";
 import { AuthService } from "./auth.service";
 import { AuthenticatedUser, ROLE } from "./auth.types";
+import { AuthRateLimits } from "./rate-limits/auth-rate-limits";
+import { BoundedThrottlerStorage } from "./rate-limits/bounded-throttler.storage";
 import { RefreshTokensService } from "./refresh-tokens.service";
 
 // Mock the ms module before importing the service
@@ -109,14 +111,18 @@ describe("AuthService", () => {
             users: UsersService,
             usersRepo: UsersRepository,
             tokens: RefreshTokensService,
-          ) => new AuthService(jwt, users, usersRepo, tokens),
+            rateLimits: AuthRateLimits,
+          ) => new AuthService(jwt, users, usersRepo, tokens, rateLimits),
           inject: [
             JwtService,
             UsersService,
             UsersRepository,
             RefreshTokensService,
+            AuthRateLimits,
           ],
         },
+        BoundedThrottlerStorage,
+        AuthRateLimits,
         { provide: RefreshTokensService, useValue: mockRefreshTokens },
         {
           provide: JwtService,
@@ -196,7 +202,11 @@ describe("AuthService", () => {
 
     it("should throw RegistrationNotVerified for unverified users", async () => {
       // Arrange
-      const unverifiedUser = { ...mockUser, registration_verified: false };
+      const unverifiedUser = {
+        ...mockUser,
+        password: await bcrypt.hash("password", 10),
+        registration_verified: false,
+      };
       jest
         .spyOn(usersRepository, "getUserByEmail")
         .mockResolvedValue(unverifiedUser);
@@ -212,6 +222,22 @@ describe("AuthService", () => {
       expect(
         usersService.sendUserRegistrationVerificationEmail,
       ).toHaveBeenCalledWith("test@example.com");
+    });
+
+    it("should send no mail for a wrong password on an unverified account", async () => {
+      jest.spyOn(usersRepository, "getUserByEmail").mockResolvedValue({
+        ...mockUser,
+        password: await bcrypt.hash("password", 10),
+        registration_verified: false,
+      });
+
+      await expect(
+        service.authenticate("test@example.com", "wrong"),
+      ).rejects.toThrow(WrongCredentials);
+
+      expect(
+        usersService.sendUserRegistrationVerificationEmail,
+      ).not.toHaveBeenCalled();
     });
 
     it("should throw WrongCredentials for invalid password", async () => {

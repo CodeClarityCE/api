@@ -1,20 +1,18 @@
 import multipart from "@fastify/multipart";
 import { ConfigModule } from "@nestjs/config";
-import {
-  FastifyAdapter,
-  type NestFastifyApplication,
-} from "@nestjs/platform-fastify";
+import type { NestFastifyApplication } from "@nestjs/platform-fastify";
 import { Test, type TestingModule } from "@nestjs/testing";
 import { getDataSourceToken } from "@nestjs/typeorm";
 import * as bcrypt from "bcrypt";
 import { type DataSource } from "typeorm";
 
-import { useGlobalHandlers } from "../../src/app.globals";
+import { createHttpAdapter, useGlobalHandlers } from "../../src/app.globals";
 import { AppModule } from "../../src/app.module";
 import {
   AnalysisPublisher,
   InMemoryAnalysisPublisher,
 } from "../../src/base_modules/analyses/analysis-publisher";
+import { AuthRateLimits } from "../../src/base_modules/auth/rate-limits/auth-rate-limits";
 import {
   ACCESS_COOKIE,
   CSRF_HEADER,
@@ -119,9 +117,10 @@ class IntegrationTestHelper {
       .useClass(InMemoryAiScanStepPublisher)
       .compile();
 
-    this.app = moduleFixture.createNestApplication<NestFastifyApplication>(
-      new FastifyAdapter(),
-    );
+    this.app =
+      moduleFixture.createNestApplication<NestFastifyApplication>(
+        createHttpAdapter(),
+      );
     // As main.ts does, so uploads parse the same way.
     await this.app.register(multipart, {
       limits: { fileSize: UPLOAD_FILE_SIZE_LIMIT },
@@ -179,6 +178,7 @@ class IntegrationTestHelper {
     if (!this.dataSource) return;
 
     this.assertTestDatabase();
+    this.clearRateLimits();
 
     // Get all entity metadata
     const entities = this.dataSource.entityMetadatas;
@@ -266,6 +266,8 @@ class IntegrationTestHelper {
     if (login.statusCode !== 201) {
       throw new Error(`Test user login failed: ${login.payload}`);
     }
+    // Tests create more users than one client may sign in, so these sign-ins do not count.
+    this.clearRateLimits();
     const tokens = sessionOf(login);
 
     return {
@@ -359,6 +361,11 @@ class IntegrationTestHelper {
       undefined,
       sessionHeaders({ refreshToken }),
     );
+  }
+
+  /** Forgets every counted request to the rate-limited auth and mail routes. */
+  clearRateLimits(): void {
+    this.app.get(AuthRateLimits, { strict: false }).clear();
   }
 
   getApp(): NestFastifyApplication {

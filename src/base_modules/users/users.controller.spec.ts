@@ -9,6 +9,7 @@ import {
 } from "../auth/auth.errors";
 import { AuthenticatedUser, ROLE } from "../auth/auth.types";
 import { CombinedAuthGuard } from "../auth/guards/combined.guard";
+import { AuthRateLimitsModule } from "../auth/rate-limits/auth-rate-limits.module";
 
 import type {
   DefaultOrgPatchBody,
@@ -68,6 +69,7 @@ describe("UsersController", () => {
 
     const module: TestingModule = await Test.createTestingModule({
       controllers: [UsersController],
+      imports: [AuthRateLimitsModule],
       providers: [
         { provide: UsersService, useValue: mockUsersService },
         { provide: JwtService, useValue: { verifyAsync: jest.fn() } },

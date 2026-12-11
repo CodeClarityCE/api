@@ -25,6 +25,7 @@ import {
 import { AuthService } from "./auth.service";
 import { AuthenticatedUser, ROLE, type SignInTokens } from "./auth.types";
 import { CombinedAuthGuard } from "./guards/combined.guard";
+import { AuthRateLimitsModule } from "./rate-limits/auth-rate-limits.module";
 
 describe("AuthController", () => {
   let controller: AuthController;
@@ -101,6 +102,7 @@ describe("AuthController", () => {
 
     const module: TestingModule = await Test.createTestingModule({
       controllers: [AuthController],
+      imports: [AuthRateLimitsModule],
       providers: [
         { provide: AuthService, useValue: mockAuthService },
         { provide: UsersService, useValue: mockUsersService },

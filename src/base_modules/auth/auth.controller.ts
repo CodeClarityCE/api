@@ -55,8 +55,9 @@ import {
 } from "./auth.errors";
 import { AuthService } from "./auth.service";
 import { CombinedAuthGuard } from "./guards/combined.guard";
+import { AuthRateLimit } from "./rate-limits/auth-rate-limit.guard";
+import { AuthRateLimits } from "./rate-limits/auth-rate-limits";
 import {
-  assertNotFromAnotherSite,
   assertSameOrigin,
   clearSessionCookies,
   readCookie,
@@ -69,6 +70,7 @@ export class AuthController {
   constructor(
     private readonly authService: AuthService,
     private readonly usersService: UsersService,
+    private readonly rateLimits: AuthRateLimits,
   ) {}
 
   @ApiTags("Auth")
@@ -80,6 +82,7 @@ export class AuthController {
     errors: [EmailAlreadyExists, HandleAlreadyExists],
   })
   @NonAuthEndpoint()
+  @AuthRateLimit("registration")
   @Post("/register")
   async registerAccount(
     @Body() user: UserCreateBody,
@@ -114,20 +117,19 @@ export class AuthController {
       CannotPerformActionOnSocialAccount,
     ],
   })
-  @ApiErrorDecorator({ statusCode: 403, errors: [CrossSiteRequestRefused] })
   @NonAuthEndpoint()
+  @AuthRateLimit("signIn")
   @Post("/authenticate")
   async authenticate(
     @Body() body: AuthenticateBody,
     @Req() request: FastifyRequest,
     @Res({ passthrough: true }) reply: FastifyReply,
   ): Promise<TypedResponse<SessionExpiryResponse>> {
-    // Another site's page must not sign this browser into an account it chose.
-    assertNotFromAnotherSite(request.headers);
     const tokens = await this.authService.authenticate(
       body.email,
       body.password,
     );
+    this.rateLimits.rememberClient(body.email, request.ip);
     setSessionCookies(reply, tokens);
     return { data: sessionExpiryOf(tokens) };
   }
@@ -157,6 +159,7 @@ export class AuthController {
   @ApiOperation({ description: "Request a password reset." })
   @APIDocNoDataResponseDecorator(201)
   @NonAuthEndpoint()
+  @AuthRateLimit("passwordResetMail")
   @Post("/request_password_reset")
   async requestPasswordReset(
     @Body() userPasswordResetRequestBody: UserPasswordResetRequestBody,

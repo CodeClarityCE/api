@@ -22,6 +22,7 @@ import { CannotPerformActionOnSocialAccount } from "../users/users.errors";
 import { RegistrationNotVerified, WrongCredentials } from "./auth.errors";
 import { CONST_JWT_TOKEN_EXPIRES_IN } from "./constants";
 import { hashPassword } from "./password";
+import { AuthRateLimits } from "./rate-limits/auth-rate-limits";
 import { RefreshTokensService } from "./refresh-tokens.service";
 import { signOptionsFor, TokenKind } from "./token-kinds";
 
@@ -33,6 +34,7 @@ export class AuthService {
     private userService: UsersService,
     private readonly usersRepository: UsersRepository,
     private readonly refreshTokens: RefreshTokensService,
+    private readonly rateLimits: AuthRateLimits,
   ) {}
 
   /**
@@ -62,21 +64,25 @@ export class AuthService {
       throw new CannotPerformActionOnSocialAccount();
     }
 
-    if (!user.registration_verified) {
-      try {
-        await this.userService.sendUserRegistrationVerificationEmail(email);
-      } catch {
-        // The user can resend the user registration verification email, so no need to throw here
-      }
-      throw new RegistrationNotVerified();
-    }
-
     const [isValid, authenticatedUser] = await this.validateCredentials(
       email,
       password,
     );
 
     if (!isValid) throw new WrongCredentials();
+
+    if (!user.registration_verified) {
+      try {
+        // Anyone can register an address that is not theirs, so these mails are limited too.
+        if (await this.rateLimits.allowVerificationMail(email)) {
+          await this.userService.sendUserRegistrationVerificationEmail(email);
+        }
+      } catch {
+        // The user can resend the user registration verification email, so no need to throw here
+      }
+      throw new RegistrationNotVerified();
+    }
+
     return this.startSignIn(authenticatedUser!);
   }
 

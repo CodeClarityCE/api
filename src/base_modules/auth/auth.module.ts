@@ -12,6 +12,7 @@ import { AuthService } from "./auth.service";
 import { AUTH_SERVICE } from "./auth.tokens";
 import { CONST_JWT_ALGORITHM, CONST_JWT_TOKEN_EXPIRES_IN } from "./constants";
 import { CombinedAuthGuard } from "./guards/combined.guard";
+import { AuthRateLimitsModule } from "./rate-limits/auth-rate-limits.module";
 import { RefreshToken } from "./refresh-token.entity";
 import { RefreshTokenSweep } from "./refresh-token-sweep";
 import { RefreshTokensService } from "./refresh-tokens.service";
@@ -21,6 +22,7 @@ import { RefreshTokensService } from "./refresh-tokens.service";
  */
 @Module({
   imports: [
+    AuthRateLimitsModule,
     EmailModule,
     TypeOrmModule.forFeature([RefreshToken], "codeclarity"),
     forwardRef(() => UsersModule), // Service-level circular dep: AuthService <-> UsersService
