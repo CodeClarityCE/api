@@ -151,6 +151,7 @@ export class AnalyzersService {
    * @param analyzerId - ID of the analyzer to be updated.
    * @param analyzerData - Updated data for the analyzer.
    * @param user - Authenticated user updating the analyzer.
+   * @throws {AnalyzerDoesNotExist} If there is no such analyzer
    * @throws {NotAuthorized} If the analyzer is global or another organization's
    */
   async update(
@@ -165,11 +166,11 @@ export class AnalyzersService {
       user.userId,
       MemberRole.ADMIN,
     );
+    const analyzer = await this.analyzersRepository.getAnalyzerById(analyzerId);
 
     // Verify that the organization owns the analyzer
     await this.analyzersRepository.assertOwnedByOrg(analyzerId, orgId);
 
-    const analyzer = await this.analyzersRepository.getAnalyzerById(analyzerId);
     // An older analyzer saved before the rules existed can still be renamed.
     if (!samePlugins(analyzer.steps, analyzerData.steps)) {
       await this.assertRunnable(analyzerData.steps);

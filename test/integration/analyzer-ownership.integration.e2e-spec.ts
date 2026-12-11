@@ -1,3 +1,5 @@
+import { randomUUID } from "crypto";
+
 import { Analysis } from "../../src/base_modules/analyses/analysis.entity";
 import { Analyzer } from "../../src/base_modules/analyzers/analyzer.entity";
 import { MemberRole } from "../../src/base_modules/organizations/memberships/orgMembership.types";
@@ -99,6 +101,13 @@ describe("Analyzers across organizations (e2e)", () => {
     expect(response.statusCode).toBe(403);
   }
 
+  function expectDoesNotExist(response: any): void {
+    expect(response.json()).toMatchObject({
+      error_code: "AnalyzerDoesNotExist",
+    });
+    expect(response.statusCode).toBe(400);
+  }
+
   describe("updating and deleting", () => {
     const targets: [string, () => Promise<string>][] = [
       ["another organization's", async () => foreignId],
@@ -128,6 +137,10 @@ describe("Analyzers across organizations (e2e)", () => {
       expect(before).toBeDefined();
       expect(await storedAnalyzer(id)).toEqual(before);
       expect(await auditEntries(acme, "AnalyzerDelete")).toEqual([]);
+    });
+
+    it("says an analyzer to update does not exist", async () => {
+      expectDoesNotExist(await onAnalyzer("PUT", randomUUID()));
     });
 
     it("lets an admin update their own analyzer", async () => {
@@ -226,6 +239,15 @@ describe("Analyzers across organizations (e2e)", () => {
             next_scheduled_run: new Date(Date.now() + DAY).toISOString(),
           }),
         );
+
+        expect(await storedAnalyses()).toEqual([]);
+      },
+    );
+
+    it.each(callers)(
+      "tells %s that a missing analyzer does not exist",
+      async (_, issue) => {
+        expectDoesNotExist(await start(await issue(), randomUUID()));
 
         expect(await storedAnalyses()).toEqual([]);
       },
