@@ -50,6 +50,16 @@ describe("exceptions_applied of a single analysis (e2e)", () => {
     return response.json().data.exceptions_applied;
   }
 
+  async function exceptedInstances(analysisId: string): Promise<unknown> {
+    const response = await testHelper.makeAuthenticatedRequest(
+      "GET",
+      `/org/${user.organization.id}/projects/${projectId}/analysis/${analysisId}/vulnerabilities/stats?workspace=.`,
+      user.accessToken,
+    );
+    expect(response.statusCode).toBe(200);
+    return response.json().data.excepted_instance_count;
+  }
+
   it("is false until the sweep stores the analysis, then true", async () => {
     const id = await analysis();
     expect(await exceptionsApplied(id)).toBe(false);
@@ -68,7 +78,8 @@ describe("exceptions_applied of a single analysis (e2e)", () => {
     expect(await exceptionsApplied(id)).toBe(true);
   });
 
-  it("becomes true for an experiment's analysis", async () => {
+  it("becomes true for an experiment's analysis, without exceptions applying", async () => {
+    const ordinary = await analysis();
     const id = await analysis();
     const data = testHelper.getDataSource();
     const [dataset] = await data.query(
@@ -90,8 +101,11 @@ describe("exceptions_applied of a single analysis (e2e)", () => {
     );
 
     await seed.store();
+    await seed.exception(projectId, "TEST-0001");
 
     expect(await exceptionsApplied(id)).toBe(true);
+    expect(await exceptedInstances(id)).toBe(0);
+    expect(await exceptedInstances(ordinary)).toBe(1);
   });
 
   it.each(["failed", "failure", "cancelled"])(
@@ -105,7 +119,7 @@ describe("exceptions_applied of a single analysis (e2e)", () => {
     },
   );
 
-  it("is described in the API docs as something to wait for after a success", () => {
+  it("is described in the API docs, with when to wait and the experiment gap", () => {
     const document = SwaggerModule.createDocument(
       testHelper.getApp(),
       new DocumentBuilder().build(),
@@ -115,7 +129,9 @@ describe("exceptions_applied of a single analysis (e2e)", () => {
       properties: {
         exceptions_applied: {
           type: "boolean",
-          description: expect.stringContaining("success"),
+          description: expect.stringMatching(
+            /only after a success.*experiment.*never apply/,
+          ),
         },
       },
     });
