@@ -3,7 +3,10 @@ import { join } from "path";
 import { Client } from "pg";
 import { DataSource, type MigrationInterface } from "typeorm";
 
-import { openIntegrationSecret } from "../../src/base_modules/secrets/integration-secrets";
+import {
+  openIntegrationSecret,
+  sealIntegrationSecret,
+} from "../../src/base_modules/secrets/integration-secrets";
 import type { TicketIntegrationConfig } from "../../src/codeclarity_modules/tickets/ticket-integration-config.entity";
 import { openConfig } from "../../src/codeclarity_modules/tickets/integrations/stored-config";
 
@@ -103,7 +106,7 @@ describe("Encrypt integration secrets migration", () => {
 
   const addTicketConfig = async (
     provider: string,
-    config: object,
+    config: unknown,
   ): Promise<string> => {
     const [row] = await source.query(
       `INSERT INTO "ticket_integration_config" ("provider", "config", "created_on")
@@ -239,6 +242,48 @@ describe("Encrypt integration secrets migration", () => {
     60000,
   );
 
+  it("stops and changes nothing when a secret does not read back", async () => {
+    const id = await addIntegration(value("access"), value("refresh"));
+    const before = await contents();
+    // Loses the sealed refresh token as it is written, which no column constraint notices.
+    await source.query(
+      `CREATE FUNCTION lose_refresh() RETURNS trigger LANGUAGE plpgsql AS
+       $$ BEGIN NEW.refresh_token_encrypted := NULL; RETURN NEW; END $$`,
+    );
+    await source.query(
+      `CREATE TRIGGER lose_refresh BEFORE UPDATE ON "integration" FOR EACH ROW EXECUTE FUNCTION lose_refresh()`,
+    );
+
+    await expect(migrate()).rejects.toThrow(
+      `do not read back (integration.refresh_token:${id}). Nothing was changed.`,
+    );
+
+    expect(await contents()).toBe(before);
+  }, 60000);
+
+  it.each([
+    ["a string", value("scalar")],
+    ["null", null],
+    ["an array", [value("array")]],
+  ])(
+    "stops and names the row when a ticket config is %s",
+    async (_what, config) => {
+      const id = await addTicketConfig("LINEAR", config);
+      const before = await contents();
+
+      const failure = await migrate().then(
+        () => undefined,
+        (error: Error) => error,
+      );
+
+      expect(failure?.message).toContain("not a JSON object");
+      expect(failure?.message).toContain(id);
+      expect(failure?.message).not.toContain("plain-");
+      expect(await contents()).toBe(before);
+    },
+    60000,
+  );
+
   it("needs no key for an empty database or for settings alone", async () => {
     delete process.env["SECRETS_ENCRYPTION_KEY"];
     await addTicketConfig("CLICKUP", CLICKUP);
@@ -286,6 +331,42 @@ describe("Encrypt integration secrets migration", () => {
     await source.undoLastMigration();
     expect(await plain()).toEqual(before);
     expect(await migrate()).toEqual([NAME]);
+  }, 60000);
+
+  it("does not revert a token longer than the old column", async () => {
+    const id = await addIntegration(value("access"));
+    await migrate();
+    const replaceToken = (token: string): Promise<unknown> =>
+      source.query(
+        `UPDATE "integration" SET access_token_encrypted = $1 WHERE id = $2`,
+        [
+          sealIntegrationSecret(token, {
+            table: "integration",
+            field: "access_token",
+            rowId: id,
+          }),
+          id,
+        ],
+      );
+    await replaceToken("x".repeat(101));
+    const encrypted = await contents();
+
+    const failure = await source.undoLastMigration().then(
+      () => undefined,
+      (error: Error) => error,
+    );
+
+    expect(failure?.message).toContain(`integration.access_token:${id}`);
+    expect(failure?.message).toContain("longer than 100 characters");
+    expect(failure?.message).not.toContain("xxx");
+    expect(await contents()).toBe(encrypted);
+
+    // 100 characters still fit, counted as Postgres does.
+    await replaceToken("\u{1F511}".repeat(100));
+    await source.undoLastMigration();
+    expect(await source.query(`SELECT access_token FROM integration`)).toEqual([
+      { access_token: "\u{1F511}".repeat(100) },
+    ]);
   }, 60000);
 
   it("builds the tables the entities describe", async () => {

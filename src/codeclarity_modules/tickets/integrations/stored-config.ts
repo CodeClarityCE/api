@@ -34,15 +34,12 @@ export function sealConfig(
   return { settings, secrets };
 }
 
-// The provider config of a row, with its credentials decrypted, except those named in skip.
-export function openConfig(
-  row: TicketIntegrationConfig,
-  skip: string[] = [],
-): IntegrationConfig {
+// The provider config of a row, with its credentials decrypted.
+export function openConfig(row: TicketIntegrationConfig): IntegrationConfig {
   const config: Record<string, unknown> = { ...row.settings };
   for (const field of CREDENTIAL_FIELDS) {
     const sealed = row.secrets[field];
-    if (sealed && !skip.includes(field)) {
+    if (sealed) {
       config[field] = openIntegrationSecret(sealed, location(row.id, field));
     }
   }

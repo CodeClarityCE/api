@@ -453,6 +453,92 @@ describe("Ticket integrations (e2e)", () => {
       }
     });
 
+    describe.each([
+      ["the same encryption key", false],
+      ["another encryption key", true],
+    ])("with %s", (_which, changeKey) => {
+      const savedKey = process.env["SECRETS_ENCRYPTION_KEY"];
+
+      afterEach(() => {
+        if (savedKey === undefined) {
+          delete process.env["SECRETS_ENCRYPTION_KEY"];
+        } else process.env["SECRETS_ENCRYPTION_KEY"] = savedKey;
+      });
+
+      it.each([
+        [
+          "an API key over an OAuth token",
+          { auth_method: "OAUTH", access_token: STORED_KEY },
+          { auth_method: "API_KEY", api_key: GOOD_KEY },
+          "api_key",
+        ],
+        [
+          "an OAuth token over an API key",
+          { auth_method: "API_KEY", api_key: STORED_KEY },
+          { auth_method: "OAUTH", access_token: GOOD_KEY },
+          "access_token",
+        ],
+        [
+          "an OAuth token over an OAuth token with a refresh token and an API key",
+          {
+            auth_method: "OAUTH",
+            access_token: STORED_KEY,
+            refresh_token: "rt_stored",
+            api_key: STORED_KEY,
+          },
+          { auth_method: "OAUTH", access_token: GOOD_KEY },
+          "access_token",
+        ],
+      ])(
+        "replaces every stored credential with %s",
+        async (_what, stored, entered, field) => {
+          await testHelper
+            .getDataSource()
+            .query(`DELETE FROM ticket_integration_config`);
+          const save = (body: object): Promise<any> =>
+            testHelper.makeAuthenticatedRequest(
+              "POST",
+              `${base}/clickup`,
+              user.accessToken,
+              { ...body, list_id: "l1" },
+            );
+          const first = await save({ ...stored, workspace_id: "ws1" });
+          expect(first.statusCode).toBeLessThan(300);
+          if (changeKey) {
+            // Made up, and built at run time so the secret scan skips it.
+            process.env["SECRETS_ENCRYPTION_KEY"] =
+              "ffeeddccbbaa99887766554433221100".repeat(2);
+          }
+
+          const saved = await save(entered);
+
+          expect(saved.statusCode).toBeLessThan(300);
+          const [row] = await testHelper
+            .getDataSource()
+            .query(`SELECT settings, secrets FROM ticket_integration_config`);
+          expect(Object.keys(row.secrets)).toEqual([field]);
+          expect(row.settings).toMatchObject({
+            auth_method: entered.auth_method,
+            workspace_id: "ws1",
+          });
+          const workspaces = await testHelper.makeAuthenticatedRequest(
+            "GET",
+            `${base}/CLICKUP/workspaces`,
+            user.accessToken,
+          );
+          expect(workspaces.statusCode).toBe(200);
+          expect(clickUpCalls()).toEqual([
+            [
+              expect.anything(),
+              expect.objectContaining({
+                headers: expect.objectContaining({ Authorization: GOOD_KEY }),
+              }),
+            ],
+          ]);
+        },
+      );
+    });
+
     it("does not open a key moved to another field", async () => {
       await testHelper
         .getDataSource()

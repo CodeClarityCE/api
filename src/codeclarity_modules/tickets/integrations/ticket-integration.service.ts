@@ -17,6 +17,7 @@ import {
 } from "../ticket-external-link.entity";
 import {
   ClickUpConfig,
+  CREDENTIAL_FIELDS,
   IntegrationConfig,
   TicketIntegrationConfig,
 } from "../ticket-integration-config.entity";
@@ -163,10 +164,14 @@ export class TicketIntegrationService {
       const newValues = Object.fromEntries(
         Object.entries(config).filter(([, v]) => v !== undefined && v !== ""),
       );
+      // A new credential replaces every stored one, which are then not even decrypted.
+      const replaced = CREDENTIAL_FIELDS.some((field) => field in newValues);
       mergedConfig = {
-        ...openConfig(integrationConfig, Object.keys(newValues)),
+        ...(replaced
+          ? integrationConfig.settings
+          : openConfig(integrationConfig)),
         ...newValues,
-      };
+      } as IntegrationConfig;
 
       this.logger.debug(
         `Merging config - existing keys: ${Object.keys(integrationConfig.settings).join(", ")}, new keys: ${Object.keys(newValues).join(", ")}`,

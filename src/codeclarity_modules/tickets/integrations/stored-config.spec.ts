@@ -55,12 +55,4 @@ describe("stored ticket integration config", () => {
       openConfig({ ...row, secrets: { access_token: row.secrets.api_key! } }),
     ).toThrow("cannot be decrypted");
   });
-
-  it("does not open the credentials about to be replaced", () => {
-    const row = stored("row-1", { api_key: "v-api-key", list_id: "l1" });
-
-    expect(openConfig({ ...row, id: "row-2" }, ["api_key"])).toEqual({
-      list_id: "l1",
-    });
-  });
 });

@@ -9,6 +9,9 @@ import {
 
 const CREDENTIAL_FIELDS = `ARRAY['api_key', 'access_token', 'refresh_token', 'api_token']`;
 
+// The size of the old plain token columns, in characters.
+const PLAIN_LENGTH = 100;
+
 interface StoredValue<T> {
   table: "integration" | "ticket_integration_config";
   id: string;
@@ -59,10 +62,16 @@ async function rawClient(queryRunner: QueryRunner): Promise<Client> {
   return (await queryRunner.connect()) as Client;
 }
 
-async function lockTables(queryRunner: QueryRunner): Promise<void> {
-  await queryRunner.query(
-    `LOCK TABLE "integration", "ticket_integration_config" IN ACCESS EXCLUSIVE MODE`,
-  );
+// Stops when a ticket config is not a JSON object, so its fields cannot be split.
+async function requireObjectConfigs(queryRunner: QueryRunner): Promise<void> {
+  const rows = (await queryRunner.query(
+    `SELECT id::text FROM "ticket_integration_config" WHERE jsonb_typeof("config") <> 'object' ORDER BY id`,
+  )) as { id: string }[];
+  if (rows.length > 0) {
+    throw new Error(
+      `The config of these ticket_integration_config rows is not a JSON object: ${rows.map((row) => row.id).join(", ")}. Nothing was changed. Correct or delete them, then run this job again.`,
+    );
+  }
 }
 
 // Encrypts integration tokens and ticket integration credentials, each bound to its row and field.
@@ -70,13 +79,14 @@ export class EncryptIntegrationSecrets1797033601300 implements MigrationInterfac
   name = "EncryptIntegrationSecrets1797033601300";
 
   public async up(queryRunner: QueryRunner): Promise<void> {
-    await lockTables(queryRunner);
+    // Each ALTER TABLE locks its table until the transaction ends, before any row is read.
     await queryRunner.query(
       `ALTER TABLE "integration" ADD "access_token_encrypted" jsonb, ADD "refresh_token_encrypted" jsonb`,
     );
     await queryRunner.query(
       `ALTER TABLE "ticket_integration_config" ADD "settings" jsonb, ADD "secrets" jsonb NOT NULL DEFAULT '{}'`,
     );
+    await requireObjectConfigs(queryRunner);
     await queryRunner.query(
       `UPDATE "ticket_integration_config" SET "settings" = "config" - ${CREDENTIAL_FIELDS}`,
     );
@@ -138,9 +148,9 @@ export class EncryptIntegrationSecrets1797033601300 implements MigrationInterfac
 
   // Decrypts every value back into its plain column, so it needs the same key.
   public async down(queryRunner: QueryRunner): Promise<void> {
-    await lockTables(queryRunner);
+    // Each ALTER TABLE locks its table until the transaction ends, before any row is read.
     await queryRunner.query(
-      `ALTER TABLE "integration" ADD "access_token" character varying(100), ADD "refresh_token" character varying(100)`,
+      `ALTER TABLE "integration" ADD "access_token" character varying(${PLAIN_LENGTH}), ADD "refresh_token" character varying(${PLAIN_LENGTH})`,
     );
     await queryRunner.query(
       `ALTER TABLE "ticket_integration_config" ADD "config" jsonb`,
@@ -157,6 +167,12 @@ export class EncryptIntegrationSecrets1797033601300 implements MigrationInterfac
       const client = await rawClient(queryRunner);
       for (const at of sealed) {
         const value = cipher.decrypt(at.value, context(at));
+        // Checked here so that Postgres never reports, or logs, a token that does not fit.
+        if (at.table === "integration" && [...value].length > PLAIN_LENGTH) {
+          throw new Error(
+            `The secret ${context(at)} is longer than ${PLAIN_LENGTH} characters, so it does not fit the old column. Nothing was changed. Replace it with a shorter one, then revert again.`,
+          );
+        }
         await client.query(
           at.table === "integration"
             ? `UPDATE "integration" SET "${at.field}" = $1 WHERE "id" = $2`

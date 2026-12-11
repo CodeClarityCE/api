@@ -147,9 +147,3 @@ export interface IntegrationCreate {
   organization_id: string;
   invalid: boolean;
 }
-
-export interface AccessTokenBasedIntegrationCreate extends IntegrationCreate {
-  access_token: string;
-  refresh_token?: string;
-  expiry_date?: Date;
-}

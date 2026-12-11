@@ -214,7 +214,6 @@ describe("GitlabIntegration Types", () => {
       gitlabIntegrationCreate.added_on = new Date();
       gitlabIntegrationCreate.added_by = "test-user-id";
       gitlabIntegrationCreate.service_domain = "https://gitlab.com";
-      gitlabIntegrationCreate.access_token = "glpat-test-token";
       // refresh_token and expiry_date are optional, omit if not needed
       gitlabIntegrationCreate.invalid = false;
       gitlabIntegrationCreate.service_base_url = "https://gitlab.com";
@@ -246,7 +245,6 @@ describe("GitlabIntegration Types", () => {
       gitlabIntegrationCreate.added_on = new Date();
       gitlabIntegrationCreate.added_by = "test-user-id";
       gitlabIntegrationCreate.service_domain = "https://gitlab.com";
-      gitlabIntegrationCreate.access_token = "glpat-test-token";
       gitlabIntegrationCreate.invalid = false;
       gitlabIntegrationCreate.service_base_url = "https://gitlab.com";
       gitlabIntegrationCreate.token_type =
@@ -254,7 +252,6 @@ describe("GitlabIntegration Types", () => {
       gitlabIntegrationCreate.organization_id = "test-org-id";
       gitlabIntegrationCreate.meta_data = new VCSIntegrationMetaData();
 
-      expect(gitlabIntegrationCreate.refresh_token).toBeUndefined();
       expect(gitlabIntegrationCreate.expiry_date).toBeUndefined();
     });
 
@@ -266,7 +263,6 @@ describe("GitlabIntegration Types", () => {
       gitlabIntegrationCreate.added_on = new Date();
       gitlabIntegrationCreate.added_by = "test-user-id";
       gitlabIntegrationCreate.service_domain = "https://gitlab.com";
-      gitlabIntegrationCreate.access_token = "glpat-test-token";
       gitlabIntegrationCreate.expiry_date = expiryDate;
       gitlabIntegrationCreate.invalid = false;
       gitlabIntegrationCreate.service_base_url = "https://gitlab.com";
@@ -282,8 +278,6 @@ describe("GitlabIntegration Types", () => {
   describe("GitLabIntegrationUpdate", () => {
     it("should create a valid GitLabIntegrationUpdate instance", () => {
       const gitlabIntegrationUpdate = new GitLabIntegrationUpdate();
-      gitlabIntegrationUpdate.access_token = "glpat-new-token";
-      gitlabIntegrationUpdate.refresh_token = undefined;
       gitlabIntegrationUpdate.expiry_date = undefined;
       gitlabIntegrationUpdate.invalid = false;
       gitlabIntegrationUpdate.token_type =
@@ -293,7 +287,6 @@ describe("GitlabIntegration Types", () => {
       gitlabIntegrationUpdate.meta_data = new VCSIntegrationMetaData();
 
       expect(gitlabIntegrationUpdate).toBeDefined();
-      expect(gitlabIntegrationUpdate.access_token).toBe("glpat-new-token");
       expect(gitlabIntegrationUpdate.token_type).toBe(
         GitlabTokenType.PERSONAL_ACCESS_TOKEN,
       );
@@ -305,7 +298,6 @@ describe("GitlabIntegration Types", () => {
 
     it("should handle optional fields correctly", () => {
       const gitlabIntegrationUpdate = new GitLabIntegrationUpdate();
-      gitlabIntegrationUpdate.access_token = "glpat-new-token";
       gitlabIntegrationUpdate.invalid = false;
       gitlabIntegrationUpdate.token_type =
         GitlabTokenType.PERSONAL_ACCESS_TOKEN;
@@ -313,30 +305,12 @@ describe("GitlabIntegration Types", () => {
       gitlabIntegrationUpdate.service_domain = "https://gitlab.com";
       gitlabIntegrationUpdate.meta_data = new VCSIntegrationMetaData();
 
-      expect(gitlabIntegrationUpdate.refresh_token).toBeUndefined();
       expect(gitlabIntegrationUpdate.expiry_date).toBeUndefined();
-    });
-
-    it("should handle refresh token when provided", () => {
-      const gitlabIntegrationUpdate = new GitLabIntegrationUpdate();
-      gitlabIntegrationUpdate.access_token = "glpat-new-token";
-      gitlabIntegrationUpdate.refresh_token = "refresh-token";
-      gitlabIntegrationUpdate.expiry_date = undefined;
-      gitlabIntegrationUpdate.invalid = false;
-      gitlabIntegrationUpdate.token_type =
-        GitlabTokenType.PERSONAL_ACCESS_TOKEN;
-      gitlabIntegrationUpdate.service_base_url = "https://gitlab.com";
-      gitlabIntegrationUpdate.service_domain = "https://gitlab.com";
-      gitlabIntegrationUpdate.meta_data = new VCSIntegrationMetaData();
-
-      expect(gitlabIntegrationUpdate.refresh_token).toBe("refresh-token");
     });
 
     it("should handle expiry date when provided", () => {
       const expiryDate = new Date();
       const gitlabIntegrationUpdate = new GitLabIntegrationUpdate();
-      gitlabIntegrationUpdate.access_token = "glpat-new-token";
-      gitlabIntegrationUpdate.refresh_token = undefined;
       gitlabIntegrationUpdate.expiry_date = expiryDate;
       gitlabIntegrationUpdate.invalid = false;
       gitlabIntegrationUpdate.token_type =
