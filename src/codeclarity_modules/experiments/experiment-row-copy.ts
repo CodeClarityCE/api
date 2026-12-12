@@ -322,15 +322,15 @@ export function isNoLockfileResult(blob: unknown): boolean {
   if (info["status"] !== "failure" || !Array.isArray(info["errors"])) {
     return false;
   }
-  return info["errors"].some((error: unknown) => {
-    const description = isObject(error)
-      ? objectOrEmpty(error["private_error"])["description"]
-      : null;
-    return (
-      typeof description === "string" &&
-      NO_LOCKFILE_ERRORS.some((message) => description.endsWith(message))
-    );
-  });
+  // The run's own error is the last one
+  const error: unknown = info["errors"].at(-1);
+  const description = isObject(error)
+    ? objectOrEmpty(error["private_error"])["description"]
+    : null;
+  return (
+    typeof description === "string" &&
+    NO_LOCKFILE_ERRORS.some((message) => description.endsWith(message))
+  );
 }
 
 /** What the dispatcher records when it finds no manifest it can analyze. */
