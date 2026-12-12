@@ -1,4 +1,5 @@
 import {
+  isNoLockfileResult,
   isUsablePluginResult,
   mapRunRows,
   unwrapResultEnvelope,
@@ -507,5 +508,50 @@ describe("unwrapResultEnvelope", () => {
       }),
     ).toBe(payload);
     expect(unwrapResultEnvelope(payload)).toBe(payload);
+  });
+});
+
+describe("isNoLockfileResult", () => {
+  const error = (description: string) => ({
+    public_error: { description: "", key: "GenericException" },
+    private_error: { description, key: "GenericException" },
+  });
+  const failed = (
+    descriptions: string[],
+    key = "analysis_info",
+  ): Record<string, unknown> => ({
+    workspaces: {},
+    [key]: { status: "failure", errors: descriptions.map(error) },
+  });
+  const noLockfile = "Unable to parse package file, error: no lock file found";
+
+  it.each(["analysis_info", "analysisInfo"])(
+    "is true when the last error under %s says there is no lockfile",
+    (key) => {
+      expect(isNoLockfileResult(failed(["other", noLockfile], key))).toBe(true);
+    },
+  );
+
+  it.each(["analysis_info", "analysisInfo"])(
+    "is false when only an earlier error under %s says there is no lockfile",
+    (key) => {
+      expect(isNoLockfileResult(failed([noLockfile, "other"], key))).toBe(
+        false,
+      );
+    },
+  );
+
+  it("is false for a success, an empty list or no list", () => {
+    expect(
+      isNoLockfileResult({
+        analysis_info: { status: "success", errors: [error(noLockfile)] },
+      }),
+    ).toBe(false);
+    expect(isNoLockfileResult(failed([]))).toBe(false);
+    expect(
+      isNoLockfileResult({
+        analysis_info: { status: "failure", errors: null },
+      }),
+    ).toBe(false);
   });
 });
