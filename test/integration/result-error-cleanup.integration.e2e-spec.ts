@@ -1,43 +1,16 @@
-import { readdirSync } from "fs";
-import { join } from "path";
-import { Client } from "pg";
-import { DataSource, type MigrationInterface } from "typeorm";
+import type { DataSource } from "typeorm";
 
 import { isNoLockfileResult } from "../../src/codeclarity_modules/experiments/experiment-row-copy";
-import { KeepOwnResultErrors1797033601400 as Migration } from "../../src/migrations/codeclarity/1797033601400-KeepOwnResultErrors";
-
-const connection = {
-  host: process.env["TEST_PG_HOST"] ?? "localhost",
-  port: parseInt(process.env["TEST_PG_PORT"] ?? "5432", 10),
-  user: process.env["TEST_PG_USER"] ?? "postgres",
-  password: process.env["TEST_PG_PASSWORD"] ?? "!ChangeMe!",
-};
-const database = `test_keep_own_result_errors_${process.pid}_${Date.now()}`;
-const MIGRATIONS_DIR = join(__dirname, "../../src/migrations/codeclarity");
-const MIGRATION = "1797033601400";
-
-async function admin(sql: string): Promise<void> {
-  const client = new Client({ ...connection, database: "postgres" });
-  await client.connect();
-  await client.query(sql);
-  await client.end();
-}
-
-// Codeclarity migration classes before the one under test, oldest first.
-function migrations(): (new () => MigrationInterface)[] {
-  return readdirSync(MIGRATIONS_DIR)
-    .filter((file) => file.endsWith(".ts") && file < MIGRATION)
-    .sort()
-    .map(
-      (file) =>
-        Object.values(
-          require(join(MIGRATIONS_DIR, file)) as Record<
-            string,
-            new () => MigrationInterface
-          >,
-        )[0]!,
-    );
-}
+import {
+  cleanResultErrors,
+  type Queryable,
+} from "../../src/codeclarity_modules/results/result-error-cleanup";
+import { cleanResultErrorsOrWarn } from "../../src/scripts/backfill-vulnerability-instances";
+import { CodeClarityLogger } from "../../src/services/logger.service";
+import {
+  closeScratchDatabase,
+  openScratchDatabase,
+} from "../utils/scratch-database";
 
 const error = (text: string) => ({
   public_error: { description: `public ${text}`, key: "GenericException" },
@@ -49,57 +22,44 @@ const output = (status: string, errors: unknown, key = "analysis_info") => ({
   [key]: { status, errors },
 });
 
-describe("KeepOwnResultErrors migration", () => {
+describe("Result error clean-up (e2e)", () => {
   let source: DataSource;
 
-  const run = async (): Promise<void> => {
-    const runner = source.createQueryRunner();
-    await new Migration().up(runner);
-    await runner.release();
-  };
-
   const insert = async (plugin: string, result: unknown): Promise<string> => {
-    const rows = (await source.query(
+    const rows = await source.query<{ id: string }[]>(
       `INSERT INTO result (result, plugin) VALUES ($1, $2) RETURNING id`,
       [JSON.stringify(result), plugin],
-    )) as { id: string }[];
+    );
     return rows[0]!.id;
   };
 
   const stored = async (id: string): Promise<Record<string, unknown>> => {
-    const rows = (await source.query(
+    const rows = await source.query<{ result: Record<string, unknown> }[]>(
       `SELECT result FROM result WHERE id = $1`,
       [id],
-    )) as { result: Record<string, unknown> }[];
+    );
     return rows[0]!.result;
   };
 
   const all = async (): Promise<unknown> =>
     source.query(`SELECT id, result FROM result ORDER BY id`);
 
+  const run = () => cleanResultErrors(source);
+
   beforeAll(async () => {
-    await admin(`CREATE DATABASE ${database}`);
-    source = new DataSource({
-      type: "postgres",
-      host: connection.host,
-      port: connection.port,
-      username: connection.user,
-      password: connection.password,
-      database,
-      migrations: migrations(),
-      extra: { max: 1 },
-    });
-    await source.initialize();
-    await source.runMigrations();
+    source = await openScratchDatabase("codeclarity_result_errors_it");
   }, 60000);
 
   afterAll(async () => {
-    await source.destroy();
-    await admin(`DROP DATABASE IF EXISTS ${database} WITH (FORCE)`);
+    await closeScratchDatabase(source);
   });
 
   beforeEach(async () => {
     await source.query(`DELETE FROM result`);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
   });
 
   it.each(["js-sbom", "php-sbom", "vuln-finder", "license-finder", "codeql"])(
@@ -176,8 +136,9 @@ describe("KeepOwnResultErrors migration", () => {
     await insert("vuln-finder", output("failure", []));
     const before = await all();
 
-    await run();
+    const done = await run();
 
+    expect(done.cleaned).toBe(0);
     expect(await all()).toEqual(before);
   });
 
@@ -185,11 +146,10 @@ describe("KeepOwnResultErrors migration", () => {
     await insert("js-sbom", output("failure", [error("a"), error("own")]));
     await insert("vuln-finder", output("success", [error("a")]));
     await insert("codeql", output("failure", [error("a"), error("own")]));
-    await run();
+    expect((await run()).cleaned).toBe(3);
     const once = await all();
 
-    await run();
-
+    expect((await run()).cleaned).toBe(0);
     expect(await all()).toEqual(once);
   });
 
@@ -205,5 +165,67 @@ describe("KeepOwnResultErrors migration", () => {
     await run();
 
     expect(isNoLockfileResult(await stored(id))).toBe(true);
+  });
+
+  const unclean = async (count: number): Promise<void> => {
+    for (let i = 0; i < count; i++) {
+      await insert("vuln-finder", output("success", [error(`e${i}`)]));
+    }
+  };
+
+  const left = async (): Promise<number> => {
+    const rows = await source.query<{ n: number }[]>(
+      `SELECT count(*)::int AS n FROM result WHERE result -> 'analysis_info' -> 'errors' <> 'null'::jsonb`,
+    );
+    return rows[0]!.n;
+  };
+
+  it("cleans every row across several batches", async () => {
+    await unclean(25);
+
+    expect(await cleanResultErrors(source, 4)).toEqual({
+      batches: 7,
+      cleaned: 25,
+    });
+    expect(await left()).toBe(0);
+  });
+
+  it("keeps the batches done before a stop and finishes on the next run", async () => {
+    await unclean(25);
+    let calls = 0;
+    const failing: Queryable = {
+      query: (sql, parameters) => {
+        calls += 1;
+        if (calls === 3) return Promise.reject(new Error("connection lost"));
+        return source.query(sql, parameters);
+      },
+    };
+
+    await expect(cleanResultErrors(failing, 4)).rejects.toThrow(
+      "connection lost",
+    );
+    expect(await left()).toBe(25 - 8);
+
+    expect(await cleanResultErrors(source, 4)).toEqual({
+      batches: 7,
+      cleaned: 17,
+    });
+    expect(await left()).toBe(0);
+  });
+
+  it("logs a warning instead of failing the job", async () => {
+    const warn = jest
+      .spyOn(CodeClarityLogger.prototype, "warn")
+      .mockImplementation(() => undefined);
+
+    await expect(
+      cleanResultErrorsOrWarn({
+        query: () => Promise.reject(new Error("connection lost")),
+      }),
+    ).resolves.toBeUndefined();
+
+    expect(warn).toHaveBeenCalledWith("Result error lists were not cleaned", {
+      error: "connection lost",
+    });
   });
 });
