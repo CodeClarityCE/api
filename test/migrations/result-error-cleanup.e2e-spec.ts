@@ -1,16 +1,49 @@
-import type { DataSource } from "typeorm";
+import { readdirSync } from "fs";
+import { join } from "path";
+import { Client } from "pg";
+import { DataSource, type MigrationInterface } from "typeorm";
 
 import { isNoLockfileResult } from "../../src/codeclarity_modules/experiments/experiment-row-copy";
 import {
+  batchQuery,
   cleanResultErrors,
   type Queryable,
 } from "../../src/codeclarity_modules/results/result-error-cleanup";
+import { IndexResultErrorLists1797033601400 as IndexMigration } from "../../src/migrations/codeclarity/1797033601400-IndexResultErrorLists";
 import { cleanResultErrorsOrWarn } from "../../src/scripts/backfill-vulnerability-instances";
 import { CodeClarityLogger } from "../../src/services/logger.service";
-import {
-  closeScratchDatabase,
-  openScratchDatabase,
-} from "../utils/scratch-database";
+
+const connection = {
+  host: process.env["TEST_PG_HOST"] ?? "localhost",
+  port: parseInt(process.env["TEST_PG_PORT"] ?? "5432", 10),
+  user: process.env["TEST_PG_USER"] ?? "postgres",
+  password: process.env["TEST_PG_PASSWORD"] ?? "!ChangeMe!",
+};
+const database = `test_result_error_cleanup_${process.pid}_${Date.now()}`;
+const MIGRATIONS_DIR = join(__dirname, "../../src/migrations/codeclarity");
+
+async function admin(sql: string): Promise<void> {
+  const client = new Client({ ...connection, database: "postgres" });
+  await client.connect();
+  await client.query(sql);
+  await client.end();
+}
+
+// Every codeclarity migration class, oldest first.
+function migrations(): (new () => MigrationInterface)[] {
+  return readdirSync(MIGRATIONS_DIR)
+    .filter((file) => file.endsWith(".ts"))
+    .sort()
+    .map(
+      (file) =>
+        Object.values(
+          require(join(MIGRATIONS_DIR, file)) as Record<
+            string,
+            new () => MigrationInterface
+          >,
+        )[0]!,
+    );
+}
 
 const error = (text: string) => ({
   public_error: { description: `public ${text}`, key: "GenericException" },
@@ -47,11 +80,24 @@ describe("Result error clean-up (e2e)", () => {
   const run = () => cleanResultErrors(source);
 
   beforeAll(async () => {
-    source = await openScratchDatabase("codeclarity_result_errors_it");
+    await admin(`CREATE DATABASE ${database}`);
+    source = new DataSource({
+      type: "postgres",
+      host: connection.host,
+      port: connection.port,
+      username: connection.user,
+      password: connection.password,
+      database,
+      migrations: migrations(),
+      extra: { max: 1 },
+    });
+    await source.initialize();
+    await source.runMigrations();
   }, 60000);
 
   afterAll(async () => {
-    await closeScratchDatabase(source);
+    await source.destroy();
+    await admin(`DROP DATABASE IF EXISTS ${database} WITH (FORCE)`);
   });
 
   beforeEach(async () => {
@@ -161,10 +207,84 @@ describe("Result error clean-up (e2e)", () => {
         error("Unable to parse package file, error: no lock file found"),
       ]),
     );
+    // The SBOM boilerplate's failure output holds one error under the camelCase key
+    const unanalyzable = await insert(
+      "js-sbom",
+      output(
+        "failure",
+        [error("project at /p cannot be analyzed by JavaScript analyzer")],
+        "analysisInfo",
+      ),
+    );
 
     await run();
 
     expect(isNoLockfileResult(await stored(id))).toBe(true);
+    expect(isNoLockfileResult(await stored(unanalyzable))).toBe(true);
+  });
+
+  // The plan of a batch query, with sequential scans off so a matching index is used.
+  const plan = async (): Promise<string> => {
+    const runner = source.createQueryRunner();
+    try {
+      await runner.startTransaction();
+      await runner.query(`SET LOCAL enable_seqscan = off`);
+      const sql = batchQuery(true)
+        .replace("$1", "200")
+        .replace("$2", "'00000000-0000-0000-0000-000000000000'");
+      const rows = (await runner.query(`EXPLAIN ${sql}`)) as {
+        "QUERY PLAN": string;
+      }[];
+      return rows.map((row) => row["QUERY PLAN"]).join("\n");
+    } finally {
+      await runner.rollbackTransaction();
+      await runner.release();
+    }
+  };
+
+  it("picks the rows from the partial index of the migration", async () => {
+    expect(await plan()).toContain("idx_result_error_lists");
+  });
+
+  it("indexes exactly the rows that need cleaning", async () => {
+    await insert("js-sbom", output("failure", [error("a"), error("own")]));
+    await insert("vuln-finder", output("success", [error("a")]));
+    await insert("js-sbom", output("failure", [error("own")]));
+    await insert("js-sbom", output("success", null));
+    const indexed = async (): Promise<number> => {
+      await source.query(`SET enable_seqscan = off`);
+      try {
+        const rows = await source.query<{ n: number }[]>(
+          `SELECT count(*)::int AS n FROM (${batchQuery(false).replace("$1", "100")}) b`,
+        );
+        return rows[0]!.n;
+      } finally {
+        await source.query(`RESET enable_seqscan`);
+      }
+    };
+
+    expect(await indexed()).toBe(2);
+    await run();
+    expect(await indexed()).toBe(0);
+  });
+
+  it("drops and builds the index again", async () => {
+    // The pool has one connection, so every query here goes through the runner
+    const runner = source.createQueryRunner();
+    const indexes = async (): Promise<unknown> =>
+      runner.query(
+        `SELECT indexname FROM pg_indexes WHERE indexname = 'idx_result_error_lists'`,
+      );
+    try {
+      await new IndexMigration().down(runner);
+      expect(await indexes()).toEqual([]);
+      await new IndexMigration().up(runner);
+      expect(await indexes()).toEqual([
+        { indexname: "idx_result_error_lists" },
+      ]);
+    } finally {
+      await runner.release();
+    }
   });
 
   const unclean = async (count: number): Promise<void> => {
@@ -201,13 +321,14 @@ describe("Result error clean-up (e2e)", () => {
       },
     };
 
-    await expect(cleanResultErrors(failing, 4)).rejects.toThrow(
-      "connection lost",
-    );
+    await expect(cleanResultErrors(failing, 4)).rejects.toMatchObject({
+      batches: 2,
+      lastId: expect.any(String) as unknown,
+    });
     expect(await left()).toBe(25 - 8);
 
     expect(await cleanResultErrors(source, 4)).toEqual({
-      batches: 7,
+      batches: 5,
       cleaned: 17,
     });
     expect(await left()).toBe(0);
@@ -225,7 +346,9 @@ describe("Result error clean-up (e2e)", () => {
     ).resolves.toBeUndefined();
 
     expect(warn).toHaveBeenCalledWith("Result error lists were not cleaned", {
-      error: "connection lost",
+      batches: 0,
+      lastId: null,
+      reason: "Error",
     });
   });
 });

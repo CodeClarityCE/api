@@ -5,35 +5,41 @@ const INFO_KEYS = ["analysis_info", "analysisInfo"];
 const LAST_ERROR_IS_OWN = `('js-sbom', 'php-sbom', 'codeql')`;
 
 const keepsLast = (key: string): string =>
-  `(r.result -> '${key}' ->> 'status' = 'failure' AND r.plugin IN ${LAST_ERROR_IS_OWN})`;
+  `(result -> '${key}' ->> 'status' = 'failure' AND plugin IN ${LAST_ERROR_IS_OWN})`;
 
 // Whether the error list under one key holds more than the run's own error.
 const needsCleaning = (key: string): string => {
-  const errors = `r.result -> '${key}' -> 'errors'`;
-  return `(jsonb_typeof(${errors}) = 'array' AND jsonb_array_length(${errors}) > CASE WHEN ${keepsLast(key)} THEN 1 ELSE 0 END)`;
+  const errors = `result -> '${key}' -> 'errors'`;
+  return `(CASE WHEN jsonb_typeof(${errors}) = 'array' THEN jsonb_array_length(${errors}) > CASE WHEN ${keepsLast(key)} THEN 1 ELSE 0 END END)`;
 };
+
+/**
+ * The rows that need cleaning. The partial index of migration
+ * 1797033601400-IndexResultErrorLists holds a copy of it: keep them equal.
+ */
+const NEEDS_CLEANING = `(${INFO_KEYS.map(needsCleaning).join(" OR ")})`;
 
 // The error list to store under one key: the last error of such a failed run, else null.
 const ownErrors = (key: string): string =>
-  `CASE WHEN ${keepsLast(key)} THEN jsonb_build_array(r.result -> '${key}' -> 'errors' -> -1) ELSE 'null'::jsonb END`;
+  `CASE WHEN ${keepsLast(key)} THEN jsonb_build_array(result -> '${key}' -> 'errors' -> -1) ELSE 'null'::jsonb END`;
 
 const CLEANED = INFO_KEYS.reduce(
   (value, key) =>
     `CASE WHEN ${needsCleaning(key)} THEN jsonb_set(${value}, '{${key},errors}', ${ownErrors(key)}) ELSE ${value} END`,
-  "r.result",
+  "result",
 );
 
-// Cleans one batch of rows after the given id, in id order.
-const BATCH = `
-  WITH batch AS (
-    SELECT id FROM "result" WHERE $1::uuid IS NULL OR id > $1::uuid ORDER BY id LIMIT $2
-  ), cleaned AS (
-    UPDATE "result" r SET result = ${CLEANED}
-    FROM batch WHERE r.id = batch.id AND (${INFO_KEYS.map(needsCleaning).join(" OR ")})
-    RETURNING 1
+// The next rows to clean, in id order, after the given id when there is one.
+export const batchQuery = (after: boolean): string =>
+  `SELECT id FROM "result" WHERE ${NEEDS_CLEANING}${after ? " AND id > $2::uuid" : ""} ORDER BY id LIMIT $1`;
+
+const batch = (after: boolean): string => `
+  WITH batch AS (${batchQuery(after)}), cleaned AS (
+    UPDATE "result" SET result = ${CLEANED}
+    FROM batch WHERE "result".id = batch.id
+    RETURNING "result".id
   )
-  SELECT (SELECT id FROM batch ORDER BY id DESC LIMIT 1) AS last,
-    (SELECT count(*) FROM cleaned)::int AS cleaned`;
+  SELECT id FROM cleaned ORDER BY id`;
 
 export interface Queryable {
   query(sql: string, parameters?: unknown[]): Promise<unknown>;
@@ -44,10 +50,22 @@ export interface ResultErrorCleanup {
   cleaned: number;
 }
 
+/** A clean-up that stopped, with how far it got. */
+export class ResultErrorCleanupStopped extends Error {
+  constructor(
+    readonly batches: number,
+    readonly lastId: string | null,
+    readonly reason: unknown,
+  ) {
+    super("Result error clean-up stopped");
+  }
+}
+
 /**
  * Keeps only each stored plugin result's own error: the last one of a failed
- * js-sbom, php-sbom or codeql run, and none otherwise. Runs in batches of
- * rows in id order, each in its own transaction, so it can stop and run again.
+ * js-sbom, php-sbom or codeql run, and none otherwise. Picks the rows from a
+ * partial index, in id order and in batches that each run in their own
+ * transaction, so it can stop and run again.
  */
 export async function cleanResultErrors(
   db: Queryable,
@@ -57,13 +75,18 @@ export async function cleanResultErrors(
   let batches = 0;
   let cleaned = 0;
   for (;;) {
-    const [row] = (await db.query(BATCH, [last, batchSize])) as {
-      last: string | null;
-      cleaned: number;
-    }[];
-    if (!row?.last) return { batches, cleaned };
+    let rows: { id: string }[];
+    try {
+      rows = (await db.query(
+        batch(last !== null),
+        last === null ? [batchSize] : [batchSize, last],
+      )) as { id: string }[];
+    } catch (error) {
+      throw new ResultErrorCleanupStopped(batches, last, error);
+    }
+    if (rows.length === 0) return { batches, cleaned };
     batches += 1;
-    cleaned += row.cleaned;
-    last = row.last;
+    cleaned += rows.length;
+    last = rows.at(-1)!.id;
   }
 }
