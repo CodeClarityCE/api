@@ -23,8 +23,8 @@ const ownErrors = (key: string): string =>
  * Keeps only each stored plugin result's own error: the last one of a failed
  * js-sbom, php-sbom or codeql run, and none otherwise.
  */
-export class KeepOwnResultErrors1797033601300 implements MigrationInterface {
-  name = "KeepOwnResultErrors1797033601300";
+export class KeepOwnResultErrors1797033601400 implements MigrationInterface {
+  name = "KeepOwnResultErrors1797033601400";
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     const cleaned = INFO_KEYS.reduce(

@@ -4,7 +4,7 @@ import { Client } from "pg";
 import { DataSource, type MigrationInterface } from "typeorm";
 
 import { isNoLockfileResult } from "../../src/codeclarity_modules/experiments/experiment-row-copy";
-import { KeepOwnResultErrors1797033601300 as Migration } from "../../src/migrations/codeclarity/1797033601300-KeepOwnResultErrors";
+import { KeepOwnResultErrors1797033601400 as Migration } from "../../src/migrations/codeclarity/1797033601400-KeepOwnResultErrors";
 
 const connection = {
   host: process.env["TEST_PG_HOST"] ?? "localhost",
@@ -14,7 +14,7 @@ const connection = {
 };
 const database = `test_keep_own_result_errors_${process.pid}_${Date.now()}`;
 const MIGRATIONS_DIR = join(__dirname, "../../src/migrations/codeclarity");
-const MIGRATION = "1797033601300";
+const MIGRATION = "1797033601400";
 
 async function admin(sql: string): Promise<void> {
   const client = new Client({ ...connection, database: "postgres" });
