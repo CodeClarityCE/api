@@ -441,7 +441,7 @@ export class TicketsController {
       enabled: c.enabled,
       created_on: c.created_on,
       updated_on: c.updated_on,
-      has_config: !!c.config,
+      has_config: !!c.settings,
     }));
     return { data: summaries };
   }

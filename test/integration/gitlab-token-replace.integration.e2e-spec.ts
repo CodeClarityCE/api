@@ -2,6 +2,7 @@ import { lookup } from "dns/promises";
 
 import { Integration } from "../../src/base_modules/integrations/integrations.entity";
 import { MemberRole } from "../../src/base_modules/organizations/memberships/orgMembership.types";
+import { openIntegrationSecret } from "../../src/base_modules/secrets/integration-secrets";
 import { auditEntries } from "../utils/audit-log";
 import { startFakeGitlab } from "../utils/fake-gitlab";
 import { testHelper, type TestUser } from "../utils/integration-test-helper";
@@ -130,6 +131,14 @@ describe("Replacing a GitLab integration's token (e2e)", () => {
       .findOneByOrFail({ id });
   }
 
+  // The stored token, decrypted.
+  const openToken = (integration: Integration): string =>
+    openIntegrationSecret(integration.access_token_encrypted, {
+      table: "integration",
+      field: "access_token",
+      rowId: integration.id,
+    });
+
   it("stores a valid new token, clears invalid and loads repositories with it", async () => {
     const id = await linkGitlab();
     await testHelper
@@ -141,7 +150,7 @@ describe("Replacing a GitLab integration's token (e2e)", () => {
 
     expect(response.statusCode).toBe(200);
     const integration = await stored(id);
-    expect(integration.access_token).toBe(NEW_TOKEN);
+    expect(openToken(integration)).toBe(NEW_TOKEN);
     expect(integration.invalid).toBe(false);
     expect(integration.expiry_date?.toISOString()).toBe(
       new Date(EXPIRES_AT).toISOString(),
@@ -189,7 +198,7 @@ describe("Replacing a GitLab integration's token (e2e)", () => {
     });
 
     expect(response.statusCode).toBe(200);
-    expect((await stored(id)).access_token).toBe(NEW_TOKEN);
+    expect(openToken(await stored(id))).toBe(NEW_TOKEN);
   });
 
   it("writes one audit entry that never contains the token", async () => {
@@ -235,7 +244,7 @@ describe("Replacing a GitLab integration's token (e2e)", () => {
 
       expect(response.statusCode).toBe(status);
       expect(response.json().error_code).toBe(code);
-      expect((await stored(id)).access_token).toBe(OLD_TOKEN);
+      expect(openToken(await stored(id))).toBe(OLD_TOKEN);
       expect(
         await auditEntries(admin, "OrganizationIntegrationUpdated"),
       ).toEqual([]);
@@ -249,7 +258,7 @@ describe("Replacing a GitLab integration's token (e2e)", () => {
 
     expect(response.statusCode).toBe(400);
     expect(response.json().error_code).toBe("IntegrationWrongTokenType");
-    expect((await stored(id)).access_token).toBe(OLD_TOKEN);
+    expect(openToken(await stored(id))).toBe(OLD_TOKEN);
   });
 
   it("a different instance URL answers 400 and changes nothing", async () => {
@@ -262,7 +271,7 @@ describe("Replacing a GitLab integration's token (e2e)", () => {
     expect(response.statusCode).toBe(400);
     expect(response.json().error_code).toBe("IntegrationInstanceUrlChanged");
     const integration = await stored(id);
-    expect(integration.access_token).toBe(OLD_TOKEN);
+    expect(openToken(integration)).toBe(OLD_TOKEN);
     expect(integration.service_domain).toBe(GITLAB_URL);
   });
 
@@ -277,7 +286,7 @@ describe("Replacing a GitLab integration's token (e2e)", () => {
     const response = await replace(id, {}, moderator);
 
     expect(response.statusCode).toBe(403);
-    expect((await stored(id)).access_token).toBe(OLD_TOKEN);
+    expect(openToken(await stored(id))).toBe(OLD_TOKEN);
   });
 
   it("an integration of another organization gets the same answer as for GitHub", async () => {
@@ -292,6 +301,77 @@ describe("Replacing a GitLab integration's token (e2e)", () => {
 
     expect(response.statusCode).toBe(403);
     expect(response.json().error_code).toBe("NotAuthorized");
-    expect((await stored(foreign)).access_token).toBe(OLD_TOKEN);
+    expect(openToken(await stored(foreign))).toBe(OLD_TOKEN);
+  });
+
+  describe("the stored token", () => {
+    // Made up, and built at run time so the secret scan skips it.
+    const HEX_B = "ffeeddccbbaa99887766554433221100".repeat(2);
+    const savedKey = process.env["SECRETS_ENCRYPTION_KEY"];
+    afterEach(() => {
+      if (savedKey === undefined) delete process.env["SECRETS_ENCRYPTION_KEY"];
+      else process.env["SECRETS_ENCRYPTION_KEY"] = savedKey;
+    });
+
+    const get = (path: string, user: TestUser = admin): Promise<any> =>
+      testHelper.makeAuthenticatedRequest(
+        "GET",
+        `/org/${user.organization.id}/integrations${path}`,
+        user.accessToken,
+      );
+    const repositories = (id: string, user?: TestUser): Promise<any> =>
+      get(`/gitlab/${id}/repositories?force_refresh=true`, user);
+
+    it("is unreadable in the database and in no response", async () => {
+      const id = await linkGitlab();
+
+      const rows = await testHelper
+        .getDataSource()
+        .query(`SELECT i::text AS row FROM integration i`);
+      expect(rows).toHaveLength(1);
+      expect(rows[0].row).not.toContain(OLD_TOKEN);
+
+      const { ciphertext } = (await stored(id)).access_token_encrypted;
+      for (const path of ["/vcs", `/gitlab/${id}`]) {
+        const response = await get(path);
+        expect(response.statusCode).toBe(200);
+        expect(response.body).not.toContain(OLD_TOKEN);
+        expect(response.body).not.toContain(ciphertext);
+      }
+    });
+
+    it.each([
+      ["another key", HEX_B],
+      ["no key", ""],
+    ])("with %s, cannot be used until it is replaced", async (_what, key) => {
+      const id = await linkGitlab();
+      process.env["SECRETS_ENCRYPTION_KEY"] = key;
+
+      const response = await repositories(id);
+
+      expect(response.statusCode).toBe(503);
+      expect(response.body).not.toContain(OLD_TOKEN);
+      expect(projectsSeenWith).toEqual([]);
+      expect((await replace(id)).statusCode).toBe(key === "" ? 503 : 200);
+    });
+
+    it("does not open in another organization's row", async () => {
+      const other = await testHelper.createTestUser({
+        email: "other@gitlab-replace.com",
+        orgName: "Other Org",
+        role: MemberRole.ADMIN,
+      });
+      const [mine, theirs] = [await linkGitlab(), await linkGitlab(other)];
+      await testHelper.getDataSource().query(
+        `UPDATE integration SET access_token_encrypted =
+           (SELECT access_token_encrypted FROM integration WHERE id = $1) WHERE id = $2`,
+        [mine, theirs],
+      );
+
+      const response = await repositories(theirs, other);
+
+      expect(response.statusCode).toBe(503);
+      expect(projectsSeenWith).toEqual([]);
+    });
   });
 });

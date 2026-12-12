@@ -4,7 +4,6 @@ import { IsEnum, IsNotEmpty, IsUrl, MaxLength } from "class-validator";
 
 import {
   AccessTokenBasedIntegration,
-  AccessTokenBasedIntegrationCreate,
   Integration,
   IntegrationCreate,
   IntegrationProvider,
@@ -88,16 +87,12 @@ export class LinkGitlabPatchBody {
   gitlab_instance_url!: string;
 }
 
-export class GitLabIntegrationCreate
-  implements AccessTokenBasedIntegrationCreate, IntegrationCreate
-{
+export class GitLabIntegrationCreate implements IntegrationCreate {
   integration_type!: IntegrationType;
   integration_provider!: IntegrationProvider;
   added_on!: Date;
   added_by!: string;
   service_domain!: string;
-  access_token!: string;
-  refresh_token?: string;
   expiry_date?: Date;
   invalid!: boolean;
   service_base_url!: string;
@@ -111,8 +106,6 @@ export class GitLabIntegrationCreate
 /********************************************/
 
 export class GitLabIntegrationUpdate {
-  access_token!: string;
-  refresh_token?: string | undefined;
   expiry_date?: Date | undefined;
   invalid!: boolean;
   token_type!: GitlabTokenType;
