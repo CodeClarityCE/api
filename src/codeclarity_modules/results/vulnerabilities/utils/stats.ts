@@ -9,6 +9,7 @@ import {
   type Vulnerability,
   type VulnerabilityAnalysisStats,
 } from "src/codeclarity_modules/results/vulnerabilities/vulnerabilities.types";
+import { ownValue } from "src/utils/own-value";
 
 /** The finding fields the stats read; a null Severity means no severity data. */
 export type StatsFinding = Pick<
@@ -172,7 +173,7 @@ function countDependencyRoles(
     if (counted.has(key)) continue;
     counted.add(key);
 
-    const dependency = dependencies[name]?.[version] as
+    const dependency = ownValue(ownValue(dependencies, name), version) as
       EnhancedDependency | undefined;
     if (!dependency) continue;
     // PHP SBOMs use lowercase keys.
@@ -190,7 +191,7 @@ function incrementOwaspStats(
 ): void {
   if (!weaknesses || weaknesses.length === 0) return;
   for (const weakness of weaknesses) {
-    const statKey = OWASP_STATS_MAP[weakness.OWASPTop10Id];
+    const statKey = ownValue(OWASP_STATS_MAP, weakness.OWASPTop10Id);
     if (statKey) {
       stats[statKey] += 1;
     }

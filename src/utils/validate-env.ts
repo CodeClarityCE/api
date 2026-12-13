@@ -7,6 +7,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  IsUrl,
   validateSync,
   ValidationError,
 } from "class-validator";
@@ -133,6 +134,14 @@ class EnvironmentVariables {
   GITLAB_ALLOWED_PRIVATE_HOSTS?: string;
 
   /**
+   * Comma-separated AI scan endpoint hosts allowed on internal addresses
+   * (an Ollama on the Docker host or the LAN). Empty by default.
+   */
+  @IsOptional()
+  @IsString()
+  AI_SCAN_ALLOWED_PRIVATE_HOSTS?: string;
+
+  /**
    * The default "from" email address.
    */
   @IsNotEmpty()
@@ -146,9 +155,13 @@ class EnvironmentVariables {
   COOKIE_SECRET!: string;
 
   /**
-   * The hostname or IP address of the web server.
+   * The web app's public URL, with scheme and no path, such as https://codeclarity.example.
    */
-  @IsNotEmpty()
+  @IsUrl({
+    protocols: ["http", "https"],
+    require_protocol: true,
+    require_tld: false,
+  })
   WEB_HOST!: string;
 
   /**

@@ -29,6 +29,11 @@ export class Analyzer {
   name!: string;
 
   @Column()
+  @ApiProperty({
+    description:
+      "Whether every organization can use this analyzer; none can change it",
+  })
+  @Expose()
   global!: boolean;
 
   @Column("text")

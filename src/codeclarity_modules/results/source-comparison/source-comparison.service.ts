@@ -9,6 +9,7 @@ import {
   SourceVerdictsNotAvailable,
   UnknownWorkspace,
 } from "src/types/error.types";
+import { ownValue } from "src/utils/own-value";
 
 import { AnalysisResultsService } from "../results.service";
 import { VulnerabilitiesUtilsService } from "../vulnerabilities/utils/utils.service";
@@ -103,8 +104,9 @@ export class SourceComparisonService {
     >;
     let workspaces = all;
     if (workspace) {
-      if (!(workspace in all)) throw new UnknownWorkspace();
-      workspaces = { [workspace]: all[workspace]! };
+      const chosen = ownValue(all, workspace);
+      if (!chosen) throw new UnknownWorkspace();
+      workspaces = { [workspace]: chosen };
     }
     return { workspaces, snapshot: output.analysis_info.knowledge_snapshot };
   }

@@ -11,6 +11,8 @@ import { VulnerabilityInstancesModule } from "src/codeclarity_modules/vulnerabil
 
 import { TicketInstanceSync } from "./automation/ticket-instance-sync.service";
 import { ClickUpService } from "./integrations/clickup/clickup.service";
+import { OAuthFlowService } from "./integrations/oauth-flow.service";
+import { OAuthState } from "./integrations/oauth-state.entity";
 import { TicketIntegrationService } from "./integrations/ticket-integration.service";
 import { MyWorkController } from "./my-work.controller";
 import { MyWorkService } from "./my-work.service";
@@ -36,6 +38,7 @@ import { TicketsService } from "./tickets.service";
         TicketExternalLink,
         TicketVulnerabilityOccurrence,
         TicketIntegrationConfig,
+        OAuthState,
         Analysis,
         Organization,
         Result,
@@ -55,6 +58,7 @@ import { TicketsService } from "./tickets.service";
     TicketContentService,
     MyWorkService,
     TicketIntegrationService,
+    OAuthFlowService,
     ClickUpService,
   ],
   exports: [

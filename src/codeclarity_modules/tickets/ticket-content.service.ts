@@ -5,10 +5,14 @@ import { Repository } from "typeorm";
 import { InstanceDiffLinksService } from "src/codeclarity_modules/vulnerability_instances/instance-diff-links.service";
 import { severityRank } from "src/codeclarity_modules/vulnerability_instances/organization-vulnerabilities.types";
 
-import type { Ticket } from "./ticket.entity";
+import { type Ticket, TicketType } from "./ticket.entity";
 import { ticketBody } from "./ticket-body";
 import { TicketVulnerabilityOccurrence } from "./ticket-occurrence.entity";
-import type { TicketInstance, TicketRemediation } from "./tickets.types";
+import type {
+  TicketAiFinding,
+  TicketInstance,
+  TicketRemediation,
+} from "./tickets.types";
 
 /** What a ticket tracks: its remediation, if any, and the instances it resolves. */
 export interface TicketContent {
@@ -16,6 +20,8 @@ export interface TicketContent {
   remediation: TicketRemediation | null;
   /** Active first, then worst first */
   instances: TicketInstance[];
+  /** The latest AI scan finding the ticket tracks; null for other tickets */
+  ai_finding: TicketAiFinding | null;
 }
 
 function ticketInstance(
@@ -103,7 +109,23 @@ export class TicketContentService {
         ...instance,
         diff_links: links[i]!,
       })),
+      ai_finding:
+        ticket.type === TicketType.AI_FINDING
+          ? await this.aiFindingOf(ticket.id)
+          : null,
     };
+  }
+
+  // The finding of the latest scan that carries the ticket.
+  private async aiFindingOf(ticketId: string): Promise<TicketAiFinding | null> {
+    const [row]: TicketAiFinding[] = await this.occurrenceRepository.query(
+      `SELECT s."projectId" AS project_id, s.id AS ai_scan_id, f.key
+       FROM ai_scan_finding f JOIN ai_scan s ON s.id = f."scanId"
+       WHERE f."ticketId" = $1
+       ORDER BY s.created_on DESC LIMIT 1`,
+      [ticketId],
+    );
+    return row ?? null;
   }
 
   /** The Markdown body of the ticket's external issue. */

@@ -13,6 +13,7 @@ const UUID_ROUTE_PARAMS = new Set([
   "project_id",
   "analysis_id",
   "policy_id",
+  "ai_scan_id",
 ]);
 
 /** Rejects a malformed id in the route with a 400 before it reaches the database. */

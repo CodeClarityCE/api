@@ -48,6 +48,9 @@ export interface TicketEventData {
   old_due_date?: string | undefined;
   new_due_date?: string | undefined;
   source?: "manual" | "automation" | "sync" | undefined;
+  // The AI scan finding a ticket was made from.
+  ai_scan_id?: string | undefined;
+  ai_finding_key?: string | undefined;
   /** The exception that made an occurrence leave */
   exception_id?: string | undefined;
   /** The exceptions a ticket was resolved by */

@@ -61,7 +61,7 @@ export function defaultDueDate(
 ): Date | undefined {
   if (!targets.enabled || !severityClass) return undefined;
   const key = severityClass.toLowerCase();
-  if (!(key in targets.days)) return undefined;
+  if (!Object.hasOwn(targets.days, key)) return undefined;
   const days = targets.days[key as keyof ServiceLevelTargetDays];
   if (days === null || days === undefined) return undefined;
   return new Date(now.getTime() + days * DAY_MS);

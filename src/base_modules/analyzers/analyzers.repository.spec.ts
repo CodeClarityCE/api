@@ -38,6 +38,7 @@ describe("AnalyzersRepository", () => {
       save: jest.fn(),
       delete: jest.fn(),
       findOne: jest.fn(),
+      existsBy: jest.fn(),
       createQueryBuilder: jest.fn(),
     };
 
@@ -180,6 +181,30 @@ describe("AnalyzersRepository", () => {
           "analyzer-123",
           "wrong-org",
         ),
+      ).rejects.toThrow(NotAuthorized);
+    });
+  });
+
+  describe("assertOwnedByOrg", () => {
+    it("accepts an analyzer the organization owns, and asks only for non-global ones", async () => {
+      mockAnalyzerRepository.existsBy.mockResolvedValue(true);
+
+      await expect(
+        analyzersRepository.assertOwnedByOrg("analyzer-123", "org-123"),
+      ).resolves.toBeUndefined();
+
+      expect(mockAnalyzerRepository.existsBy).toHaveBeenCalledWith({
+        id: "analyzer-123",
+        global: false,
+        organization: { id: "org-123" },
+      });
+    });
+
+    it("throws NotAuthorized for any other analyzer", async () => {
+      mockAnalyzerRepository.existsBy.mockResolvedValue(false);
+
+      await expect(
+        analyzersRepository.assertOwnedByOrg("analyzer-123", "org-123"),
       ).rejects.toThrow(NotAuthorized);
     });
   });

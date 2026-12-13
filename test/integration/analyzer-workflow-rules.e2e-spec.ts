@@ -81,6 +81,7 @@ describe("Analyzer workflow rules (HTTP)", () => {
           useValue: {
             saveAnalyzer,
             getAnalyzerById,
+            assertOwnedByOrg: jest.fn(),
           },
         },
         {

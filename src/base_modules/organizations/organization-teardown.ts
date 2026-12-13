@@ -22,7 +22,7 @@ export class OrganizationTeardown {
   constructor(private readonly projectRows: ProjectRowsService) {}
 
   /**
-   * Deletes the organization's projects, analyses, analyzers, tickets,
+   * Deletes the organization's projects, analyses, AI scans, analyzers, tickets,
    * experiments, invitations, audit logs, and the integrations and policies
    * linked only to it; unlinks the ones it shares. Members whose default
    * organization it was get their personal organization instead.
@@ -50,6 +50,15 @@ export class OrganizationTeardown {
     );
     await this.projectRows.deleteAnalyses(analysisIds, manager);
 
+    // Its AI scans, including those on shared projects that survive, and their notifications
+    await manager.query(
+      `DELETE FROM notification WHERE content_type LIKE 'ai\\_scan\\_%'
+       AND content->>'ai_scan_id' IN (SELECT id::text FROM ai_scan WHERE "organizationId" = $1)`,
+      [orgId],
+    );
+    await manager.query(`DELETE FROM ai_scan WHERE "organizationId" = $1`, [
+      orgId,
+    ]);
     // Events, links and occurrences cascade with the ticket
     await manager.query(`DELETE FROM ticket WHERE "organizationId" = $1`, [
       orgId,

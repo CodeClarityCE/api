@@ -37,6 +37,7 @@ describe("AnalysesRepository", () => {
     project: { id: "project-123" } as any,
     analyzer: { id: "analyzer-123" } as any,
     results: [],
+    exceptions_applied: false,
     organization: { id: "org-123" } as any,
     integration: { id: "integration-123" } as any,
     created_by: { id: "user-123" } as any,
@@ -156,7 +157,10 @@ describe("AnalysesRepository", () => {
 
   describe("removeAnalyses", () => {
     it("should remove multiple analyses", async () => {
-      const analyses = [mockAnalysis, { ...mockAnalysis, id: "analysis-456" }];
+      const analyses = [
+        mockAnalysis,
+        { ...mockAnalysis, id: "analysis-456" } as Analysis,
+      ];
       mockAnalysisRepository.remove.mockResolvedValue(analyses as any);
 
       await analysesRepository.removeAnalyses(analyses);
@@ -354,7 +358,7 @@ describe("AnalysesRepository", () => {
     it("should return all analyses for a project", async () => {
       const mockAnalyses = [
         mockAnalysis,
-        { ...mockAnalysis, id: "analysis-456" },
+        { ...mockAnalysis, id: "analysis-456" } as Analysis,
       ];
       mockAnalysisRepository.find.mockResolvedValue(mockAnalyses);
 

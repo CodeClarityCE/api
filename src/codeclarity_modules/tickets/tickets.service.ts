@@ -1106,7 +1106,7 @@ export class TicketsService {
     };
     for (const row of priorityCounts) {
       const key = row.priority.toLowerCase() as keyof typeof byPriority;
-      if (key in byPriority) {
+      if (Object.hasOwn(byPriority, key)) {
         byPriority[key] = parseInt(row.count, 10);
       }
     }
@@ -1191,7 +1191,7 @@ export class TicketsService {
    */
   private mapTicketToDetails(
     ticket: Ticket,
-    { remediation, instances }: TicketContent,
+    { remediation, instances, ai_finding }: TicketContent,
   ): TicketDetails {
     return {
       id: ticket.id,
@@ -1235,6 +1235,7 @@ export class TicketsService {
       active_occurrence_count: instances.filter((i) => i.is_active).length,
       remediation,
       instances,
+      ai_finding,
     };
   }
 }

@@ -8,6 +8,10 @@ import {
   MembershipsRepository,
   ProjectsRepository,
 } from "src/base_modules/shared/repositories";
+import {
+  AiScansService,
+  HOSTED_NOT_ALLOWED,
+} from "src/codeclarity_modules/ai_scans/ai-scans.service";
 
 import type { ProjectSettingsUpdateBody } from "./project-settings";
 
@@ -21,6 +25,7 @@ export class ProjectSettingsService {
     private readonly memberships: MembershipsRepository,
     private readonly projects: ProjectsRepository,
     private readonly organizationLogger: OrganizationLoggerService,
+    private readonly aiScans: AiScansService,
   ) {}
 
   /**
@@ -44,15 +49,39 @@ export class ProjectSettingsService {
 
     const previous = project.minimum_release_age_days;
     const next = body.minimum_release_age_days;
-    if (next === undefined || next === previous) return;
+    const ageChanged = next !== undefined && next !== previous;
+    const allowHosted = body.allow_hosted_ai_scans;
+    const hostedChanged =
+      allowHosted !== undefined &&
+      allowHosted !== project.allow_hosted_ai_scans;
+    if (!ageChanged && !hostedChanged) return;
 
-    project.minimum_release_age_days = next;
+    if (ageChanged) project.minimum_release_age_days = next;
+    if (hostedChanged) project.allow_hosted_ai_scans = allowHosted;
     await this.projects.saveProject(project);
+    if (ageChanged) {
+      await this.organizationLogger.addAuditLog(
+        ActionType.ProjectMinimumReleaseAgeChanged,
+        `The User changed the minimum release age of project ${project.name} from ${ageLabel(previous)} to ${ageLabel(next)}.`,
+        orgId,
+        user.userId,
+      );
+    }
+    if (!hostedChanged) return;
     await this.organizationLogger.addAuditLog(
-      ActionType.ProjectMinimumReleaseAgeChanged,
-      `The User changed the minimum release age of project ${project.name} from ${ageLabel(previous)} to ${ageLabel(next)}.`,
+      ActionType.ProjectHostedAiScansChanged,
+      allowHosted
+        ? `The User allowed AI scans on hosted endpoints for project ${project.name}.`
+        : `The User disallowed AI scans on hosted endpoints for project ${project.name}.`,
       orgId,
       user.userId,
     );
+    if (!allowHosted) {
+      await this.aiScans.stopProjectHostedScans(
+        projectId,
+        HOSTED_NOT_ALLOWED,
+        user,
+      );
+    }
   }
 }

@@ -185,6 +185,7 @@ describe("AnalysesService", () => {
           provide: AnalyzersRepository,
           useValue: {
             getAnalyzerById: jest.fn(),
+            doesAnalyzerBelongToOrg: jest.fn(),
           },
         },
         {
@@ -478,6 +479,12 @@ describe("AnalysesService", () => {
       jest
         .spyOn(analyzersRepository, "getAnalyzerById")
         .mockResolvedValue(analyzerWithRequiredConfig as any);
+      jest
+        .spyOn(projectsRepository, "getProjectById")
+        .mockResolvedValue(mockProject as any);
+      jest
+        .spyOn(organizationsRepository, "getOrganizationById")
+        .mockResolvedValue(mockOrganization as any);
 
       await expect(
         service.create(

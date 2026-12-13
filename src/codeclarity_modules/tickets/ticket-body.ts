@@ -3,7 +3,7 @@ import { RemediationKind } from "src/codeclarity_modules/remediations/remediatio
 import type { InstanceDiffLinks } from "src/codeclarity_modules/vulnerability_instances/organization-vulnerabilities.types";
 import type { TopLevelDependency } from "src/codeclarity_modules/vulnerability_instances/top-level-paths";
 
-import type { Ticket } from "./ticket.entity";
+import { type Ticket, TicketType } from "./ticket.entity";
 
 /** The remediation fields the ticket body names. */
 export interface BodyRemediation {
@@ -161,9 +161,11 @@ export function ticketBody(
   remediation: BodyRemediation | null,
   instances: BodyInstance[],
 ): string {
-  const lines = remediation
-    ? [remediationMarkdown(remediation, instances)]
-    : vulnerabilityLines(ticket);
+  let lines: string[];
+  // An AI scan finding's description is already the whole issue.
+  if (ticket.type === TicketType.AI_FINDING) lines = [ticket.description];
+  else if (remediation) lines = [remediationMarkdown(remediation, instances)];
+  else lines = vulnerabilityLines(ticket);
   if (ticket.remediation_notes) {
     lines.push("", "**Remediation Notes**", ticket.remediation_notes);
   }

@@ -6,7 +6,7 @@ import {
   Experiment,
   ExperimentStatus,
 } from "src/codeclarity_modules/experiments/experiment.entity";
-import { EntityInUse } from "src/types/error.types";
+import { EntityInUse, NotAuthorized } from "src/types/error.types";
 
 import { AuthenticatedUser, ROLE } from "../auth/auth.types";
 import { OrganizationLoggerService } from "../organizations/log/organizationLogger.service";
@@ -162,6 +162,7 @@ describe("AnalyzersService", () => {
             getAnalyzerById: jest.fn(),
             getByNameAndOrganization: jest.fn(),
             doesAnalyzerBelongToOrg: jest.fn(),
+            assertOwnedByOrg: jest.fn(),
             getManyAnalyzers: jest.fn(),
             deleteAnalyzer: jest.fn(),
             hasAnalyses: jest.fn().mockResolvedValue(false),
@@ -422,6 +423,27 @@ describe("AnalyzersService", () => {
         "user-123",
         MemberRole.ADMIN,
       );
+    });
+
+    it("refuses an analyzer the organization does not own", async () => {
+      jest.spyOn(membershipsRepository, "hasRequiredRole").mockResolvedValue();
+      jest
+        .spyOn(analyzersRepository, "assertOwnedByOrg")
+        .mockRejectedValue(new NotAuthorized());
+
+      await expect(
+        service.update(
+          "org-123",
+          "analyzer-123",
+          mockAnalyzerCreateBody,
+          mockUser,
+        ),
+      ).rejects.toThrow(NotAuthorized);
+      expect(analyzersRepository.assertOwnedByOrg).toHaveBeenCalledWith(
+        "analyzer-123",
+        "org-123",
+      );
+      expect(analyzersRepository.saveAnalyzer).not.toHaveBeenCalled();
     });
 
     it("should handle analyzer not found error", async () => {
@@ -768,9 +790,7 @@ describe("AnalyzersService", () => {
     it("should delete an analyzer successfully", async () => {
       // Arrange
       jest.spyOn(membershipsRepository, "hasRequiredRole").mockResolvedValue();
-      jest
-        .spyOn(analyzersRepository, "doesAnalyzerBelongToOrg")
-        .mockResolvedValue();
+      jest.spyOn(analyzersRepository, "assertOwnedByOrg").mockResolvedValue();
       jest
         .spyOn(analyzersRepository, "getAnalyzerById")
         .mockResolvedValue({ name: "JS" } as any);
@@ -785,7 +805,7 @@ describe("AnalyzersService", () => {
         "user-123",
         MemberRole.ADMIN,
       );
-      expect(analyzersRepository.doesAnalyzerBelongToOrg).toHaveBeenCalledWith(
+      expect(analyzersRepository.assertOwnedByOrg).toHaveBeenCalledWith(
         "analyzer-123",
         "org-123",
       );
@@ -817,14 +837,14 @@ describe("AnalyzersService", () => {
       jest.spyOn(membershipsRepository, "hasRequiredRole").mockResolvedValue();
       const notAuthorizedError = new Error("NotAuthorized");
       jest
-        .spyOn(analyzersRepository, "doesAnalyzerBelongToOrg")
+        .spyOn(analyzersRepository, "assertOwnedByOrg")
         .mockRejectedValue(notAuthorizedError);
 
       // Act & Assert
       await expect(
         service.delete("org-123", "analyzer-123", mockUser),
       ).rejects.toThrow(notAuthorizedError);
-      expect(analyzersRepository.doesAnalyzerBelongToOrg).toHaveBeenCalledWith(
+      expect(analyzersRepository.assertOwnedByOrg).toHaveBeenCalledWith(
         "analyzer-123",
         "org-123",
       );
@@ -833,9 +853,7 @@ describe("AnalyzersService", () => {
 
     it("refuses an analyzer used by a PENDING or RUNNING experiment", async () => {
       jest.spyOn(membershipsRepository, "hasRequiredRole").mockResolvedValue();
-      jest
-        .spyOn(analyzersRepository, "doesAnalyzerBelongToOrg")
-        .mockResolvedValue();
+      jest.spyOn(analyzersRepository, "assertOwnedByOrg").mockResolvedValue();
       experimentRepository.exists.mockResolvedValue(true);
 
       await expect(
@@ -853,9 +871,7 @@ describe("AnalyzersService", () => {
     it("should handle deletion errors", async () => {
       // Arrange
       jest.spyOn(membershipsRepository, "hasRequiredRole").mockResolvedValue();
-      jest
-        .spyOn(analyzersRepository, "doesAnalyzerBelongToOrg")
-        .mockResolvedValue();
+      jest.spyOn(analyzersRepository, "assertOwnedByOrg").mockResolvedValue();
       const deletionError = new Error("Foreign key constraint violation");
       jest
         .spyOn(analyzersRepository, "deleteAnalyzer")

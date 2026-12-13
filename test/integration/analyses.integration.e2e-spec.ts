@@ -143,6 +143,53 @@ describe("Analyses Integration (e2e)", () => {
       expect(response.statusCode).toBe(400);
     });
 
+    it.each([
+      ["branch", 28],
+      ["branch", 255],
+      ["tag", 28],
+      ["tag", 255],
+    ])("stores a %s name of %i characters", async (field, length) => {
+      const name = "f".repeat(length);
+      const url = `/org/${adminUser.organization.id}/projects/${projectId}/analyses`;
+
+      const created = await testHelper.makeAuthenticatedRequest(
+        "POST",
+        url,
+        adminUser.accessToken,
+        { ...analysisData, [field]: name },
+      );
+      expect(created.statusCode).toBe(201);
+
+      const stored = await testHelper.makeAuthenticatedRequest(
+        "GET",
+        `${url}/${created.json().id}`,
+        adminUser.accessToken,
+      );
+      expect(stored.json().data[field]).toBe(name);
+    });
+
+    it.each(["branch", "tag"])(
+      "answers 400 naming the limit for a %s name of 256 characters",
+      async (field) => {
+        const response = await testHelper.makeAuthenticatedRequest(
+          "POST",
+          `/org/${adminUser.organization.id}/projects/${projectId}/analyses`,
+          adminUser.accessToken,
+          { ...analysisData, [field]: "f".repeat(256) },
+        );
+
+        expect(response.statusCode).toBe(400);
+        expect(response.json().validation_errors).toEqual([
+          {
+            property: field,
+            errors: [
+              `${field} must be shorter than or equal to 255 characters`,
+            ],
+          },
+        ]);
+      },
+    );
+
     it("should validate analyzer configuration", async () => {
       // Create analyzer with required config
       const strictAnalyzerResponse = await testHelper.makeAuthenticatedRequest(

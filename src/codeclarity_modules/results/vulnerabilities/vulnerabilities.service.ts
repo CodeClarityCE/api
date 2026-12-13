@@ -23,6 +23,7 @@ import {
 import { CodeClarityLogger } from "src/services/logger.service";
 import { PaginatedResponse } from "src/types/apiResponses.types";
 import { UnknownWorkspace } from "src/types/error.types";
+import { ownValue } from "src/utils/own-value";
 
 import { AnalysisResultsService } from "../results.service";
 import { SbomUtilsService } from "../sbom/utils/utils";
@@ -106,7 +107,8 @@ export class VulnerabilitiesService {
     const { mergedSbom } =
       await this.sbomUtilsService.getMergedSbomResults(analysisId);
 
-    if (!(workspace in mergedSbom.workspaces)) {
+    const workspaceData = ownValue(mergedSbom.workspaces, workspace);
+    if (!workspaceData) {
       throw new UnknownWorkspace();
     }
 
@@ -129,7 +131,7 @@ export class VulnerabilitiesService {
 
     const wStats = computeVulnerabilityStats(
       findings,
-      mergedSbom.workspaces[workspace]!.dependencies,
+      workspaceData.dependencies,
     );
     const wBeforeStats = computeVulnerabilityStats(
       findingsPrevious,
@@ -655,7 +657,7 @@ export class VulnerabilitiesService {
         const { mergedSbom } = await this.sbomUtilsService.getMergedSbomResults(
           previous.id,
         );
-        const previousWorkspace = mergedSbom.workspaces[workspace];
+        const previousWorkspace = ownValue(mergedSbom.workspaces, workspace);
         if (previousWorkspace) {
           // The exceptions active now apply to both scans, so the diffs compare like with like.
           const { findings } = await this.findingsAfterExceptions(

@@ -9,9 +9,12 @@ import {
   IsNotEmpty,
   IsOptional,
   IsUUID,
+  MaxLength,
 } from "class-validator";
 
 import { BATCH_MAX_IDS } from "../projects/project.types";
+
+import { GIT_REF_MAX_LENGTH } from "./analysis.entity";
 
 export class BatchAnalysisIdsBody {
   @ApiProperty({
@@ -45,16 +48,20 @@ export class AnalysisCreateBody {
   @ApiProperty({
     description: "Which branch of the repository to analyze",
     example: "main",
+    maxLength: GIT_REF_MAX_LENGTH,
   })
   @IsNotEmpty()
+  @MaxLength(GIT_REF_MAX_LENGTH)
   branch!: string;
 
   @ApiProperty({
     description: "Which tag of the repository to analyze",
     example: "v1.0.0",
+    maxLength: GIT_REF_MAX_LENGTH,
   })
   @IsOptional()
   @IsNotEmpty()
+  @MaxLength(GIT_REF_MAX_LENGTH)
   tag?: string;
 
   @ApiProperty({

@@ -32,7 +32,7 @@ describe("validate-env", () => {
         MAIL_AUTH_PASSWORD: "password",
         MAIL_DEFAULT_FROM: "noreply@example.com",
         COOKIE_SECRET: "secret-key",
-        WEB_HOST: "localhost",
+        WEB_HOST: "https://localhost",
         PLATFORM_NAME: "CodeClarity",
       };
 
@@ -69,6 +69,36 @@ describe("validate-env", () => {
       expect(validate(config).ENV).toBe(Environment.Production);
     });
 
+    it.each([
+      "localhost:3000",
+      "codeclarity.example",
+      "ftp://codeclarity.example",
+    ])("refuses a WEB_HOST that is not an http(s) URL: %s", (webHost) => {
+      process.env["ENV"] = "prod";
+
+      const config = {
+        ENV: Environment.Production,
+        PORT: 3000,
+        HOST: "https://localhost/api",
+        AMQP_ANALYSES_QUEUE: "api_request",
+        AMQP_PROTOCOL: "amqps",
+        AMQP_HOST: "rabbitmq",
+        AMQP_PORT: "5671",
+        AMQP_USER: "codeclarity",
+        AMQP_PASSWORD: "generated",
+        MAIL_HOST: "localhost",
+        MAIL_PORT: "465",
+        MAIL_AUTH_USER: "noreply@localhost",
+        MAIL_AUTH_PASSWORD: "",
+        MAIL_DEFAULT_FROM: "noreply@localhost",
+        COOKIE_SECRET: "generated",
+        WEB_HOST: webHost,
+        PLATFORM_NAME: "CodeClarity",
+      };
+
+      expect(() => validate(config)).toThrow(/WEB_HOST/);
+    });
+
     it("should validate development environment config", () => {
       process.env["ENV"] = "dev";
 
@@ -88,7 +118,7 @@ describe("validate-env", () => {
         MAIL_AUTH_PASSWORD: "password",
         MAIL_DEFAULT_FROM: "noreply@example.com",
         COOKIE_SECRET: "secret-key",
-        WEB_HOST: "localhost",
+        WEB_HOST: "https://localhost",
         PLATFORM_NAME: "CodeClarity",
         TEST_EMAIL: "test@example.com",
         REQUIRE_ACCOUNT_VERIFICATION: "false",
@@ -156,7 +186,7 @@ describe("validate-env", () => {
         MAIL_AUTH_PASSWORD: "password",
         MAIL_DEFAULT_FROM: "noreply@example.com",
         COOKIE_SECRET: "secret-key",
-        WEB_HOST: "localhost",
+        WEB_HOST: "https://localhost",
         PLATFORM_NAME: "CodeClarity",
       };
 
@@ -186,7 +216,7 @@ describe("validate-env", () => {
         MAIL_AUTH_PASSWORD: "password",
         MAIL_DEFAULT_FROM: "noreply@example.com",
         COOKIE_SECRET: "secret-key",
-        WEB_HOST: "localhost",
+        WEB_HOST: "https://localhost",
         PLATFORM_NAME: "CodeClarity",
         TEST_EMAIL: "test@example.com",
         REQUIRE_ACCOUNT_VERIFICATION: "true",

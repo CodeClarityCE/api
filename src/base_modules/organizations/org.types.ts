@@ -170,6 +170,12 @@ export class OrganizationSettingsUpdateBody {
   @IsBoolean()
   service_level_targets_enabled?: boolean;
 
+  /** Whether members may start AI scans (preview) */
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsBoolean()
+  ai_scans_enabled?: boolean;
+
   /** Days per severity to change; null removes that severity's target */
   @ApiProperty({ required: false, type: () => ServiceLevelTargetDaysBody })
   @IsOptional()

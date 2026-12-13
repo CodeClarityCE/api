@@ -14,6 +14,7 @@ import {
   gitlabAllowedPrivateHosts,
   pinnedFetch,
   resolveOutboundUrl,
+  trimTrailingSlashes,
 } from "./outbound-url";
 
 // Name resolution is the network boundary of the outbound check.
@@ -340,5 +341,27 @@ describe("outbound url", () => {
         "10.0.0.5",
       ]);
     });
+  });
+});
+
+describe("trimTrailingSlashes", () => {
+  it("drops every trailing slash and nothing else", () => {
+    expect(trimTrailingSlashes("https://llm.example/v1///")).toBe(
+      "https://llm.example/v1",
+    );
+    expect(trimTrailingSlashes("https://llm.example")).toBe(
+      "https://llm.example",
+    );
+    expect(trimTrailingSlashes("///")).toBe("");
+  });
+
+  it("stays linear on a long run of slashes that does not end the string", () => {
+    const hostile = `https://x${"/".repeat(200_000)}a`;
+    const start = Date.now();
+    expect(trimTrailingSlashes(hostile)).toBe(hostile);
+    expect(trimTrailingSlashes(`${hostile}${"/".repeat(200_000)}`)).toBe(
+      hostile,
+    );
+    expect(Date.now() - start).toBeLessThan(500);
   });
 });

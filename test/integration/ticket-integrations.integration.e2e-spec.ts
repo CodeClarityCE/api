@@ -50,16 +50,9 @@ const ADMIN_ONLY = [
   ["POST", "CLICKUP/spaces/sp1/folders", { name: "New" }],
   ["POST", "CLICKUP/folders/f1/lists", { name: "New" }],
   ["POST", "CLICKUP/spaces/sp1/lists", { name: "New" }],
-  [
-    "GET",
-    "clickup/oauth/url?redirect_uri=https://app.example.com/cb",
-    undefined,
-  ],
-  [
-    "POST",
-    "clickup/oauth/callback",
-    { code: "c1", redirect_uri: "https://app.example.com/cb" },
-  ],
+  ["GET", "clickup/oauth/redirect-uri", undefined],
+  ["GET", "clickup/oauth/url", undefined],
+  ["POST", "clickup/oauth/callback", { code: "c1", state: "s1" }],
 ] as const;
 
 describe("Ticket integrations (e2e)", () => {
@@ -357,30 +350,32 @@ describe("Ticket integrations (e2e)", () => {
       expect(response.json().data).toEqual({ id: "new1", name: "New" });
     });
 
-    it.each(["GET", "POST"] as const)(
-      "gets past authorization for an admin on %s OAuth",
-      async (method) => {
-        const path =
-          method === "GET"
-            ? "clickup/oauth/url?redirect_uri=https://app.example.com/cb"
-            : "clickup/oauth/callback";
+    it("gets past authorization for an admin on GET OAuth", async () => {
+      const response = await testHelper.makeAuthenticatedRequest(
+        "GET",
+        `${base}/clickup/oauth/url`,
+        user.accessToken,
+      );
 
-        const response = await testHelper.makeAuthenticatedRequest(
-          method,
-          `${base}/${path}`,
-          user.accessToken,
-          method === "POST"
-            ? { code: "c1", redirect_uri: "https://app.example.com/cb" }
-            : undefined,
-        );
+      // The test environment has no ClickUp OAuth app configured.
+      expect(response.statusCode).toBe(400);
+      expect(response.json().error_message).toContain(
+        "ClickUp OAuth is not configured",
+      );
+    });
 
-        // The test environment has no ClickUp OAuth app configured.
-        expect(response.statusCode).toBe(400);
-        expect(response.json().error_message).toContain(
-          "ClickUp OAuth is not configured",
-        );
-      },
-    );
+    it("gets past authorization for an admin on POST OAuth", async () => {
+      const response = await testHelper.makeAuthenticatedRequest(
+        "POST",
+        `${base}/clickup/oauth/callback`,
+        user.accessToken,
+        { code: "c1", state: "s1" },
+      );
+
+      // No connection was started, so the state is unknown.
+      expect(response.statusCode).toBe(400);
+      expect(response.json().error_message).toContain("Connect again");
+    });
 
     it("lists the integrations for a member below admin", async () => {
       const member = await testHelper.createTestUser({

@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 
 import { CodeClarityLogger } from "src/services/logger.service";
+import { ownValue } from "src/utils/own-value";
 
 import { ConsumerProbe } from "./consumer-probe";
 import { OPTIONAL_COMPONENTS } from "./optional-components";
@@ -64,7 +65,7 @@ export class PluginAvailabilityService {
     );
     const off = plugins
       .filter((_, i) => states[i] === "off")
-      .map((plugin) => OPTIONAL_COMPONENTS[plugin] ?? plugin);
+      .map((plugin) => ownValue(OPTIONAL_COMPONENTS, plugin) ?? plugin);
     if (off.length > 0) {
       return { state: "off", components: off, message: offMessage(off) };
     }
@@ -100,7 +101,8 @@ export class PluginAvailabilityService {
       return "available";
     }
     // Only an optional component can be off; a stopped default plugin is down.
-    if (consumers === 0 && plugin in OPTIONAL_COMPONENTS) return "off";
+    if (consumers === 0 && Object.hasOwn(OPTIONAL_COMPONENTS, plugin))
+      return "off";
     const state = consumers > 0 ? "available" : "down";
     this.noteTransition(plugin, state);
     return state;

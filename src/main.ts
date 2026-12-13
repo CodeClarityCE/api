@@ -2,13 +2,10 @@
 import compression from "@fastify/compress";
 import multipart from "@fastify/multipart";
 import { NestFactory } from "@nestjs/core";
-import {
-  FastifyAdapter,
-  type NestFastifyApplication,
-} from "@nestjs/platform-fastify";
+import type { NestFastifyApplication } from "@nestjs/platform-fastify";
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
 
-import { useGlobalHandlers } from "./app.globals";
+import { createHttpAdapter, useGlobalHandlers } from "./app.globals";
 import { AppModule } from "./app.module";
 import {
   ACCESS_COOKIE,
@@ -23,7 +20,7 @@ async function bootstrap(): Promise<void> {
   // Create a new NestJS application instance using Fastify as the underlying server
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule,
-    new FastifyAdapter(),
+    createHttpAdapter(),
   );
   await app.register(multipart, {
     limits: { fileSize: UPLOAD_FILE_SIZE_LIMIT },
