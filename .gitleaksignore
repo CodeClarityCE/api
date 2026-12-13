@@ -19,3 +19,6 @@ c30ee03b45231df3c18bdb35005d30ac1fdbb5ce:test/integration/integration-link-roles
 
 # The test stack's fixed SECRETS_ENCRYPTION_KEY, tracked on purpose; production generates its own.
 env/.env.test:generic-api-key:65
+
+# The dev stack's fixed SECRETS_ENCRYPTION_KEY, since moved to the umbrella's .env.dev.secrets-key.
+2c7119e5fa2f4868915a84d2fd2fdd94bbfacb92:env/.env.dev:generic-api-key:66
