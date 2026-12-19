@@ -35,7 +35,7 @@
   "dependencies": {
     "@fastify/compress": "9.4.2",
     "@fastify/multipart": "10.1.10",
-    "@fastify/static": "11.0.0",
+    "@fastify/static": "10.1.12",
     "@nestjs-modules/mailer": "4.0.0",
     "@nestjs/common": "12.7.1",
     "@nestjs/config": "12.1.1",
