@@ -41,35 +41,12 @@ export class ResponseBodyInterceptor implements NestInterceptor {
 
     return handler.handle().pipe(
       map((data: unknown) => {
-        const res: ResponseBody = {
+        // Spreading gives arrays and strings numeric keys; status fields in the data win.
+        return {
           status_code: statusCode,
           status: status,
+          ...(data as object | null | undefined),
         };
-
-        // Handle truthy data that can be spread (objects, arrays, strings)
-        if (data !== null && data !== undefined) {
-          // Spread the data - this handles objects, arrays, and strings
-          // Arrays spread to numeric keys: [a,b] -> {0:a, 1:b}
-          // Strings spread to character keys: 'ab' -> {0:'a', 1:'b'}
-          // Objects spread normally
-          const spread = { ...data };
-          for (const [key, value] of Object.entries(spread)) {
-            res[key] = value;
-          }
-        }
-
-        // Preserve existing status fields from data if present
-        if (data && typeof data === "object" && !Array.isArray(data)) {
-          const dataObj = data as Record<string, unknown>;
-          if ("status_code" in dataObj) {
-            res.status_code = dataObj["status_code"] as number;
-          }
-          if ("status" in dataObj) {
-            res.status = dataObj["status"] as Status;
-          }
-        }
-
-        return res;
       }),
     );
   }

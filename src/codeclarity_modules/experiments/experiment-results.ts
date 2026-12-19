@@ -839,7 +839,7 @@ function probesBlock(
 function sameKnowledge(a: KnowledgeSnapshot, b: KnowledgeSnapshot): boolean {
   if (a.epss_rows !== b.epss_rows) return false;
   return Object.keys(a.knowledge_sources)
-    .filter((key) => key in b.knowledge_sources)
+    .filter((key) => Object.hasOwn(b.knowledge_sources, key))
     .every(
       (key) =>
         (a.knowledge_sources[key] ?? null) ===

@@ -41,6 +41,28 @@ describe("checkDecision", () => {
     ]);
   });
 
+  it.each(["constructor", "toString", "__proto__"])(
+    "answers for an item and a target named %s",
+    (name) => {
+      const view = {
+        kind: "triage",
+        items: [{ id: name, type: "hypothesis" }],
+      };
+
+      expect(
+        checkDecision(view, {
+          kind: "triage",
+          accept: [name],
+          guidance: [{ target: { kind: name, id: "S1" }, text: "auth" }],
+          marks: { "guidance:0": "typed" },
+        }),
+      ).toEqual([
+        `guidance names unknown ${name} S1`,
+        `missing mark for ${name}`,
+      ]);
+    },
+  );
+
   it("needs something to investigate in an exact triage answer", () => {
     const view = { kind: "triage", items: [{ id: "H1", type: "hypothesis" }] };
     const marks = { H1: "suggested" };

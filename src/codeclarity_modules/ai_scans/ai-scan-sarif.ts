@@ -1,3 +1,5 @@
+import { ownValue } from "src/utils/own-value";
+
 import type { AiScanFinding } from "./ai-scan-finding.entity";
 import {
   type FindingCitation,
@@ -94,7 +96,7 @@ export function toSarif(
     const relatedLocations = quotes(detail.citations);
     return {
       ruleId,
-      level: LEVELS[finding.severity ?? ""] ?? "warning",
+      level: ownValue(LEVELS, finding.severity ?? "") ?? "warning",
       message: { text: messageText(finding.summary ?? ruleId, detail) },
       locations: finding.file ? [location(finding.file, finding.line)] : [],
       ...(relatedLocations.length > 0 ? { relatedLocations } : {}),

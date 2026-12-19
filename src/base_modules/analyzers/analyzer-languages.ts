@@ -1,3 +1,5 @@
+import { ownValue } from "src/utils/own-value";
+
 import type { StageBase } from "./analyzer.types";
 import { isSbomProducer, type PluginDependencies } from "./workflow-rules";
 
@@ -8,7 +10,7 @@ const sbomLanguages: Record<string, string> = { "js-sbom": "javascript" };
 
 /** The language an SBOM producer reads, e.g. "php" for "php-sbom". */
 function sbomLanguage(name: string): string {
-  return sbomLanguages[name] ?? name.slice(0, -"-sbom".length);
+  return ownValue(sbomLanguages, name) ?? name.slice(0, -"-sbom".length);
 }
 
 // The languages a plugin can run for, or null for any. Its own SBOM
@@ -54,18 +56,21 @@ export function deriveLanguages(
       return languages.length === 0 || languages.includes(language);
     });
 
-  const config: LanguageConfig = {};
+  const config = new Map<string, { plugins: string[] }>();
   if (producers.length === 0) {
     for (const language of previous) {
-      config[language] = { plugins: sharedFor(language) };
+      config.set(language, { plugins: sharedFor(language) });
     }
   }
   for (const producer of producers) {
     const language = sbomLanguage(producer);
-    const own = config[language]?.plugins.filter(isSbomProducer) ?? [];
-    config[language] = { plugins: [...own, producer, ...sharedFor(language)] };
+    const own = config.get(language)?.plugins.filter(isSbomProducer) ?? [];
+    config.set(language, {
+      plugins: [...own, producer, ...sharedFor(language)],
+    });
   }
-  return { supported_languages: Object.keys(config), language_config: config };
+  const language_config = Object.fromEntries(config);
+  return { supported_languages: Object.keys(language_config), language_config };
 }
 
 /** Whether an analyzer chooses its plugins by language, as templates do. */
@@ -87,7 +92,7 @@ function normalized(languages: string[], config: LanguageConfig): string {
       .sort()
       .map((language) => [
         language,
-        [...(config[language]?.plugins ?? [])].sort(),
+        [...(ownValue(config, language)?.plugins ?? [])].sort(),
       ]),
   ]);
 }

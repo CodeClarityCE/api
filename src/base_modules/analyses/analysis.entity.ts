@@ -137,7 +137,7 @@ export class Analysis {
   @ApiProperty({
     type: Boolean,
     description:
-      "Whether exceptions apply to its vulnerability results yet. Turns true shortly after the analysis succeeds (status completed or success), even when it has no vulnerability results. Stays false when the analysis fails or is cancelled, so wait for it only after a success.",
+      "Whether exceptions apply to its vulnerability results yet. Turns true shortly after the analysis succeeds (status completed or success), even when it has no vulnerability results. Stays false when the analysis fails or is cancelled, so wait for it only after a success. Also turns true for the analyses of an experiment, but exceptions never apply to those.",
   })
   @Expose()
   get exceptions_applied(): boolean {

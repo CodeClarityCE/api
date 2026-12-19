@@ -17,6 +17,7 @@ import {
 import { MembershipsRepository } from "src/base_modules/shared/repositories";
 import { CodeClarityLogger } from "src/services/logger.service";
 import { EntityNotFound, NotAuthorized } from "src/types/error.types";
+import { ownValue } from "src/utils/own-value";
 
 import {
   type AiScanConsentText,
@@ -135,7 +136,7 @@ function storedKey(e: AiScanEndpoint): string {
 
 // The price table a model runs with: the one given, else the shipped one.
 function pricesFor(model: string, given?: PriceTable | null): PriceTable {
-  const table = given ?? ANTHROPIC_PRICES[model];
+  const table = given ?? ownValue(ANTHROPIC_PRICES, model);
   if (!table) throw new AiScanPriceTableRequired();
   return { ...table };
 }

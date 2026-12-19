@@ -210,16 +210,16 @@ export class DashboardService {
       dateRangeEnd,
     );
 
-    const licenses: LicenseDist = {};
+    const licenses = new Map<string, number>();
     for (const { result } of latest) {
       const output = result.result as unknown as SbomOutput;
       const licenseDist = (output.analysis_info?.stats?.["license_dist"] ??
         {}) as Record<string, number>;
       for (const [key, count] of Object.entries(licenseDist)) {
-        licenses[key] = (licenses[key] ?? 0) + count;
+        licenses.set(key, (licenses.get(key) ?? 0) + count);
       }
     }
 
-    return licenses;
+    return Object.fromEntries(licenses);
   }
 }

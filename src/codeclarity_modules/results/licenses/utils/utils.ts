@@ -12,6 +12,7 @@ import {
   Result,
 } from "src/codeclarity_modules/results/result.entity";
 import { PluginFailed, PluginResultNotAvailable } from "src/types/error.types";
+import { ownValue } from "src/utils/own-value";
 
 @Injectable()
 export class LicensesUtilsService {
@@ -67,49 +68,35 @@ export class LicensesUtilsService {
     ecosystem: string,
     workspace: string,
   ): LicensesOutput {
-    const workspaceData = licensesOutput.workspaces[workspace]!;
+    const workspaceData = ownValue(licensesOutput.workspaces, workspace)!;
+    // Only the dependencies of the ecosystem, without licenses left empty.
+    const ofEcosystem = (
+      licenses: Record<string, string[]>,
+    ): Record<string, string[]> =>
+      Object.fromEntries(
+        Object.entries(licenses)
+          .map(([licenseId, dependencies]): [string, string[]] => [
+            licenseId,
+            dependencies.filter(
+              (dep) => this.detectPackageEcosystem(dep) === ecosystem,
+            ),
+          ])
+          .filter(([, dependencies]) => dependencies.length > 0),
+      );
     const filteredWorkspace: WorkSpaceLicenseInfo = {
-      LicensesDepMap: {},
-      NonSpdxLicensesDepMap: {},
+      LicensesDepMap: ofEcosystem(workspaceData.LicensesDepMap),
+      NonSpdxLicensesDepMap: ofEcosystem(workspaceData.NonSpdxLicensesDepMap),
       LicenseComplianceViolations: workspaceData.LicenseComplianceViolations,
       DependencyInfo: workspaceData.DependencyInfo,
     };
 
-    const filtered: LicensesOutput = {
+    return {
       ...licensesOutput,
       workspaces: {
         ...licensesOutput.workspaces,
         [workspace]: filteredWorkspace,
       },
     };
-
-    // Filter LicensesDepMap
-    for (const [licenseId, dependencies] of Object.entries(
-      workspaceData.LicensesDepMap,
-    )) {
-      const filteredDeps = dependencies.filter(
-        (dep) => this.detectPackageEcosystem(dep) === ecosystem,
-      );
-      if (filteredDeps.length > 0) {
-        filtered.workspaces[workspace]!.LicensesDepMap[licenseId] =
-          filteredDeps;
-      }
-    }
-
-    // Filter NonSpdxLicensesDepMap
-    for (const [licenseId, dependencies] of Object.entries(
-      workspaceData.NonSpdxLicensesDepMap,
-    )) {
-      const filteredDeps = dependencies.filter(
-        (dep) => this.detectPackageEcosystem(dep) === ecosystem,
-      );
-      if (filteredDeps.length > 0) {
-        filtered.workspaces[workspace]!.NonSpdxLicensesDepMap[licenseId] =
-          filteredDeps;
-      }
-    }
-
-    return filtered;
   }
 
   /**

@@ -117,8 +117,9 @@ services:
       migrate:
         condition: service_completed_successfully
 
-  # One-shot job: writes the vulnerability instance rows of past analyses that
-  # have none, one analysis at a time, then exits. Reuses the migrate job's install.
+  # One-shot job: keeps only each stored result's own errors, then writes the
+  # vulnerability instance rows of past analyses that have none, one analysis at
+  # a time, and exits. Reuses the migrate job's install.
   vulnerability-instance-backfill:
     build:
       context: ../../api

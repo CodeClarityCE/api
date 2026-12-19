@@ -19,6 +19,7 @@ import {
   PluginResultNotAvailable,
   UnknownWorkspace,
 } from "src/types/error.types";
+import { ownValue } from "src/utils/own-value";
 
 import {
   emptyHiddenCounts,
@@ -114,11 +115,12 @@ export class VulnerabilitiesUtilsService {
     const findings: VulnsOutput = await this.getVulnsResult(analysis_id);
 
     // Validate that the workspace exists
-    if (!(workspace in findings.workspaces)) {
+    const workspaceData = ownValue(findings.workspaces, workspace);
+    if (!workspaceData) {
       throw new UnknownWorkspace();
     }
 
-    let vulnerabilities = findings.workspaces[workspace]!.Vulnerabilities ?? [];
+    let vulnerabilities = workspaceData.Vulnerabilities ?? [];
 
     // Apply ecosystem filter if specified
     if (ecosystem_filter) {
@@ -178,11 +180,12 @@ export class VulnerabilitiesUtilsService {
   ): Promise<MaliciousPackageAdvisory[]> {
     const findings: VulnsOutput = await this.getVulnsResult(analysis_id);
 
-    if (!(workspace in findings.workspaces)) {
+    const workspaceData = ownValue(findings.workspaces, workspace);
+    if (!workspaceData) {
       throw new UnknownWorkspace();
     }
 
-    return findings.workspaces[workspace]!.MaliciousPackageAdvisories ?? [];
+    return workspaceData.MaliciousPackageAdvisories ?? [];
   }
 
   /** The analysis's knowledge source snapshot, or null for an older analysis. */
@@ -200,7 +203,7 @@ export class VulnerabilitiesUtilsService {
     paths: string[] = new Array<string>(),
     parentsSet = new Set<string>(),
   ): Promise<string[]> {
-    const currentDependency = dependenciesMap[dependency];
+    const currentDependency = ownValue(dependenciesMap, dependency);
     console.warn(currentDependency);
 
     // If the dependency is already in the path, we stop the recursion

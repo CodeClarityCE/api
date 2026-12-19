@@ -1,3 +1,4 @@
+import { ownValue } from "src/utils/own-value";
 /** The package a finding is about, as OSV names it. */
 export interface AffectedPackage {
   name: string;
@@ -23,7 +24,7 @@ export function ecosystemOf(
   packageManager: string | null | undefined,
 ): string | undefined {
   if (!packageManager) return undefined;
-  return ECOSYSTEM_BY_PACKAGE_MANAGER[packageManager.toLowerCase()];
+  return ownValue(ECOSYSTEM_BY_PACKAGE_MANAGER, packageManager.toLowerCase());
 }
 
 /** Whether an OSV "affected" entry names the package. */

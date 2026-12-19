@@ -1106,7 +1106,7 @@ export class TicketsService {
     };
     for (const row of priorityCounts) {
       const key = row.priority.toLowerCase() as keyof typeof byPriority;
-      if (key in byPriority) {
+      if (Object.hasOwn(byPriority, key)) {
         byPriority[key] = parseInt(row.count, 10);
       }
     }

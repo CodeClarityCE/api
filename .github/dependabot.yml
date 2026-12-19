@@ -21,6 +21,9 @@ updates:
       # TypeScript 7.0 breaks the build; see CodeClarityCE/codeclarity-dev#209.
       - dependency-name: typescript
         update-types: ["version-update:semver-major"]
+      # @nestjs/platform-fastify 12 peers on @fastify/static ^10.
+      - dependency-name: "@fastify/static"
+        update-types: ["version-update:semver-major"]
     groups:
       npm:
         patterns: ["*"]

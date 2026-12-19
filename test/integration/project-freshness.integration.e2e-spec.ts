@@ -346,7 +346,8 @@ describe("Project freshness (e2e)", () => {
         (analysisId) => configs.find((row) => row.id === analysisId)!.config,
       );
       expect(before).toHaveProperty("vuln-finder");
-      expect(created).toEqual(before);
+      const project = `${user.organization.id}/projects/${old}/main`;
+      expect(created).toEqual({ ...before!, "js-sbom": { project } });
       expect(publisher.published).toEqual([
         expect.objectContaining({ analysis_id: id, project_id: old }),
       ]);

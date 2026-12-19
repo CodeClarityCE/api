@@ -30,6 +30,7 @@ import {
   UnknownWorkspace,
   ValidationFailed,
 } from "src/types/error.types";
+import { ownValue } from "src/utils/own-value";
 
 import { AnalysisResultsService } from "../results.service";
 
@@ -137,26 +138,25 @@ export class SBOMService {
         )
       : mergedSbom;
 
-    const workspacesOutput = sbom.workspaces[workspace]!;
+    const workspacesOutput = ownValue(sbom.workspaces, workspace)!;
     const dependencies = workspacesOutput.dependencies;
 
     // For previous stats comparison, we currently just use the same filtered data
     // TODO: Could be enhanced to get previous analysis data as well
-    const sbomPrevious: SBOMOutput = sbom;
     const dependenciesPrevious = dependencies;
 
     const wPrevStats: AnalysisStats = newAnalysisStats();
     const wStats: AnalysisStats = newAnalysisStats();
 
     wStats.number_of_non_dev_dependencies =
-      sbom.workspaces[workspace]?.start.dependencies?.length ?? 0;
+      workspacesOutput.start.dependencies?.length ?? 0;
     wStats.number_of_dev_dependencies =
-      sbom.workspaces[workspace]?.start.dev_dependencies?.length ?? 0;
+      workspacesOutput.start.dev_dependencies?.length ?? 0;
 
     wPrevStats.number_of_non_dev_dependencies =
-      sbomPrevious.workspaces[workspace]?.start.dependencies?.length ?? 0;
+      workspacesOutput.start.dependencies?.length ?? 0;
     wPrevStats.number_of_dev_dependencies =
-      sbomPrevious.workspaces[workspace]?.start.dev_dependencies?.length ?? 0;
+      workspacesOutput.start.dev_dependencies?.length ?? 0;
 
     await this.processDependencyStats(dependencies, wStats);
     await this.processDependencyStats(dependenciesPrevious, wPrevStats);
@@ -243,7 +243,7 @@ export class SBOMService {
       : mergedSbom;
 
     const dependenciesArray = await this.usedDependencies(
-      sbom.workspaces[workspace]!,
+      ownValue(sbom.workspaces, workspace)!,
     );
 
     // Filter, sort and paginate the dependencies list
@@ -385,28 +385,32 @@ export class SBOMService {
       await this.sbomUtilsService.getMergedSbomResults(analysisId);
 
     // Each workspace takes the manager of the plugins that found it.
-    const packageManagers: Record<string, string> = {};
-    const ecosystemPackageManagers: Record<string, Record<string, string>> = {};
+    const packageManagers = new Map<string, string>();
+    const ecosystemPackageManagers = new Map<string, Record<string, string>>();
     for (const workspace of Object.keys(mergedSbom.workspaces)) {
-      const found = pluginResults.filter(
-        ({ sbom }) => workspace in sbom.workspaces,
+      const found = pluginResults.filter(({ sbom }) =>
+        Object.hasOwn(sbom.workspaces, workspace),
       );
-      packageManagers[workspace] = sharedPackageManager(
-        found.map(({ sbom }) => sbom),
+      packageManagers.set(
+        workspace,
+        sharedPackageManager(found.map(({ sbom }) => sbom)),
       );
-      ecosystemPackageManagers[workspace] = Object.fromEntries(
-        found.map(({ sbom, ecosystem }) => [
-          ecosystem,
-          sbom.analysis_info.package_manager,
-        ]),
+      ecosystemPackageManagers.set(
+        workspace,
+        Object.fromEntries(
+          found.map(({ sbom, ecosystem }) => [
+            ecosystem,
+            sbom.analysis_info.package_manager,
+          ]),
+        ),
       );
     }
 
     return {
       workspaces: Object.keys(mergedSbom.workspaces),
       package_manager: mergedSbom.analysis_info.package_manager,
-      package_managers: packageManagers,
-      ecosystem_package_managers: ecosystemPackageManagers,
+      package_managers: Object.fromEntries(packageManagers),
+      ecosystem_package_managers: Object.fromEntries(ecosystemPackageManagers),
     };
   }
 
@@ -431,7 +435,8 @@ export class SBOMService {
       await this.sbomUtilsService.getMergedSbomResults(analysisId);
 
     // Validate that the workspace exists
-    if (!(workspace in mergedSbom.workspaces)) {
+    const workspaceData = ownValue(mergedSbom.workspaces, workspace);
+    if (!workspaceData) {
       throw new UnknownWorkspace();
     }
 
@@ -441,23 +446,19 @@ export class SBOMService {
     const dependencyVersion =
       lastAtIndex > 0 ? dependency.substring(lastAtIndex + 1) : "";
 
+    const versions = ownValue(workspaceData.dependencies, dependencyName);
     if (
-      dependencyName &&
-      dependencyName in mergedSbom.workspaces[workspace]!.dependencies
+      dependencyVersion &&
+      versions &&
+      Object.hasOwn(versions, dependencyVersion)
     ) {
-      if (
-        dependencyVersion &&
-        dependencyVersion in
-          mergedSbom.workspaces[workspace]!.dependencies[dependencyName]!
-      ) {
-        return await this.sbomUtilsService.getDependencyData(
-          analysisId,
-          workspace,
-          dependencyName,
-          dependencyVersion,
-          mergedSbom,
-        );
-      }
+      return await this.sbomUtilsService.getDependencyData(
+        analysisId,
+        workspace,
+        dependencyName,
+        dependencyVersion,
+        mergedSbom,
+      );
     }
 
     throw new EntityNotFound();
@@ -484,7 +485,8 @@ export class SBOMService {
       await this.sbomUtilsService.getMergedSbomResults(analysisId);
 
     // Validate that the workspace exists
-    if (!(workspace in mergedSbom.workspaces)) {
+    const workspaceData = ownValue(mergedSbom.workspaces, workspace);
+    if (!workspaceData) {
       throw new UnknownWorkspace();
     }
 
@@ -496,7 +498,7 @@ export class SBOMService {
     const dependenciesMap: Record<
       string,
       Record<string, Dependency>
-    > = mergedSbom.workspaces[workspace]!.dependencies;
+    > = workspaceData.dependencies;
 
     // Check if dependencies exist in this workspace
     if (!dependenciesMap || Object.keys(dependenciesMap).length === 0) {
@@ -506,7 +508,7 @@ export class SBOMService {
     // First, build the complete dependency graph
     const completeGraph: GraphDependency[] = this.buildCompleteGraph(
       dependenciesMap,
-      mergedSbom.workspaces[workspace]!,
+      workspaceData,
     );
 
     // Find the target dependency in the complete graph
@@ -716,7 +718,7 @@ export class SBOMService {
         if (
           depData.Dependencies &&
           typeof depData.Dependencies === "object" &&
-          depData.Dependencies[targetName] === targetVersion
+          ownValue(depData.Dependencies, targetName) === targetVersion
         ) {
           parents.push(`${depName}@${version}`);
         }
