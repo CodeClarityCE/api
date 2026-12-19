@@ -18,7 +18,7 @@ const connection = {
 };
 const MIGRATIONS_DIR = join(__dirname, "../../src/migrations/codeclarity");
 const ROOT = join(__dirname, "../..");
-const NAME = "EncryptIntegrationSecrets1797033601300";
+const NAME = "EncryptIntegrationSecrets1797033601500";
 
 // Made-up keys and values, built at run time so the secret scan does not mistake them for real ones.
 const HEX_A = "00112233445566778899aabbccddeeff".repeat(2);

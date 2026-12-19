@@ -75,8 +75,8 @@ async function requireObjectConfigs(queryRunner: QueryRunner): Promise<void> {
 }
 
 // Encrypts integration tokens and ticket integration credentials, each bound to its row and field.
-export class EncryptIntegrationSecrets1797033601300 implements MigrationInterface {
-  name = "EncryptIntegrationSecrets1797033601300";
+export class EncryptIntegrationSecrets1797033601500 implements MigrationInterface {
+  name = "EncryptIntegrationSecrets1797033601500";
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     // Each ALTER TABLE locks its table until the transaction ends, before any row is read.
