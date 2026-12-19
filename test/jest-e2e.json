@@ -9,7 +9,7 @@
   },
   "setupFilesAfterEnv": ["<rootDir>/setup-e2e.ts"],
   "transformIgnorePatterns": [
-    "^(?!.*(@nestjs\\+|path-to-regexp@)).*/node_modules/"
+    "^(?!.*(@nestjs\\+|path-to-regexp@|cookie@)).*/node_modules/"
   ],
   "transform": {
     "^.+\\.(t|j)s$": [
