@@ -48,12 +48,11 @@ describe("GithubIntegrationController", () => {
     id: "test-integration-id",
     integration_provider: "GITHUB",
     integration_type: "VCS",
-    access_token: "masked-token",
     token_type: GithubTokenType.CLASSIC_TOKEN,
     invalid: false,
     added_on: new Date(),
     service_domain: "github.com",
-  } as Integration;
+  } as unknown as Integration;
 
   const mockRepositoryCache = {
     id: "test-repo-id",
