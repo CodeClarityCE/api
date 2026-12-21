@@ -97,7 +97,7 @@ export class TicketEvent {
 
   @ApiProperty()
   @Expose()
-  @ManyToOne("User", { nullable: true })
+  @ManyToOne("User", { nullable: true, onDelete: "SET NULL" })
   performed_by?: Relation<User>;
 }
 

@@ -97,20 +97,6 @@ export class OrganizationsRepository {
   }
 
   /**
-   * Removes multiple memberships from the database.
-   *
-   * @param memberships - An array of OrganizationMemberships entities to remove.
-   */
-  async removeUserMemberships(userId: string): Promise<void> {
-    const memberships = await this.membershipRepository.find({
-      where: {
-        user: { id: userId },
-      },
-    });
-    await this.membershipRepository.remove(memberships);
-  }
-
-  /**
    * Removes the user's membership in an organization and returns a comment.
    *
    * @param userId - The ID of the user.

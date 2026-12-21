@@ -209,12 +209,15 @@ export class Ticket {
 
   @ApiProperty()
   @Expose()
-  @ManyToOne("User", "tickets_created")
+  @ManyToOne("User", "tickets_created", { onDelete: "SET NULL" })
   created_by!: Relation<User>;
 
   @ApiProperty()
   @Expose()
-  @ManyToOne("User", "tickets_assigned", { nullable: true })
+  @ManyToOne("User", "tickets_assigned", {
+    nullable: true,
+    onDelete: "SET NULL",
+  })
   assigned_to?: Relation<User> | undefined;
 
   @ApiProperty()

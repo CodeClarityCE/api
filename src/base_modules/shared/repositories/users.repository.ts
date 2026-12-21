@@ -69,12 +69,4 @@ export class UsersRepository {
   async saveUser(user: User): Promise<User> {
     return this.userRepository.save(user);
   }
-
-  /**
-   * Delete a user by ID.
-   * Note: Cross-entity cleanup (memberships, projects) should be handled by the service layer.
-   */
-  async deleteUser(userId: string): Promise<void> {
-    await this.userRepository.delete(userId);
-  }
 }

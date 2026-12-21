@@ -38,7 +38,7 @@ export class File {
   @Expose()
   project!: Relation<Project>;
 
-  @ManyToOne("User", "files_imported")
+  @ManyToOne("User", "files_imported", { onDelete: "SET NULL" })
   @ApiProperty()
   @Expose()
   added_by!: Relation<User>;

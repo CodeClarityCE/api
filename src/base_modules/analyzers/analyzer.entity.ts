@@ -117,6 +117,6 @@ export class Analyzer {
   @ManyToOne("Organization", "analyzers")
   organization!: Relation<Organization>;
 
-  @ManyToOne("User", "analyzers_created")
+  @ManyToOne("User", "analyzers_created", { onDelete: "SET NULL" })
   created_by!: Relation<User>;
 }

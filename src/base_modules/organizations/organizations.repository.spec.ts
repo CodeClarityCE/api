@@ -239,38 +239,6 @@ describe("OrganizationsRepository", () => {
     });
   });
 
-  describe("removeUserMemberships", () => {
-    it("should remove all user memberships", async () => {
-      // Arrange
-      const memberships = [mockMembership];
-      mockMembershipRepository.find.mockResolvedValue(memberships);
-      mockMembershipRepository.remove.mockResolvedValue(memberships);
-
-      // Act
-      await organizationsRepository.removeUserMemberships("user-123");
-
-      // Assert
-      expect(mockMembershipRepository.find).toHaveBeenCalledWith({
-        where: {
-          user: { id: "user-123" },
-        },
-      });
-      expect(mockMembershipRepository.remove).toHaveBeenCalledWith(memberships);
-    });
-
-    it("should handle user with no memberships", async () => {
-      // Arrange
-      mockMembershipRepository.find.mockResolvedValue([]);
-      mockMembershipRepository.remove.mockResolvedValue([]);
-
-      // Act
-      await organizationsRepository.removeUserMemberships("user-123");
-
-      // Assert
-      expect(mockMembershipRepository.remove).toHaveBeenCalledWith([]);
-    });
-  });
-
   describe("leaveOrganization", () => {
     it("should remove user from organization", async () => {
       // Arrange

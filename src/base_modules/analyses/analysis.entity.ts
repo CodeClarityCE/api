@@ -165,7 +165,10 @@ export class Analysis {
   @ManyToOne(() => Integration, (integration) => integration.analyses)
   integration!: Relation<Integration>;
 
-  @ManyToOne(() => User, (user) => user.analyses)
+  @ManyToOne(() => User, (user) => user.analyses, {
+    nullable: true,
+    onDelete: "SET NULL",
+  })
   created_by!: Relation<User>;
 
   // ===== ANALYSIS SCHEDULING FIELDS =====

@@ -559,10 +559,13 @@ export class CannotLeaveAsOwner extends PublicAPIError {
   static readonly errorCode = "CannotLeaveAsLastOwner";
   static errorMessage = errorMessages[CannotLeaveAsOwner.errorCode];
   static statusCode = 400;
-  constructor(cause?: unknown) {
+  // orgNames names the organizations an account deletion would leave without an owner
+  constructor(orgNames?: string[], cause?: unknown) {
     super(
       CannotLeaveAsOwner.errorCode,
-      CannotLeaveAsOwner.errorMessage,
+      orgNames?.length
+        ? `You are the last owner of ${orgNames.map((n) => `"${n}"`).join(", ")}. Make someone else an owner or delete the organization before you delete your account.`
+        : CannotLeaveAsOwner.errorMessage,
       CannotLeaveAsOwner.statusCode,
       cause,
     );

@@ -13,7 +13,6 @@ import { Organization } from "src/base_modules/organizations/organization.entity
 import {
   MembershipsRepository,
   OrganizationsRepository,
-  ProjectsRepository,
   UsersRepository,
 } from "src/base_modules/shared/repositories";
 import {
@@ -24,6 +23,7 @@ import {
 import { User } from "src/base_modules/users/users.entity";
 import { CodeClarityLogger } from "src/services/logger.service";
 import {
+  CannotLeaveAsOwner,
   EmailAlreadyExists,
   NotAuthorized,
   UserDoesNotExist,
@@ -41,6 +41,8 @@ import type { AuthService } from "../auth/auth.service";
 import { AUTH_SERVICE } from "../auth/auth.tokens";
 import { EmailRepository } from "../email/email.repository";
 import { EmailService } from "../email/email.service";
+import { OrganizationTeardown } from "../organizations/organization-teardown";
+import { ProjectRowsService } from "../projects/project-rows.service";
 
 import { passwordResetExpiry } from "./password-reset.lifetime";
 import {
@@ -59,11 +61,12 @@ export class UsersService {
     private readonly emailService: EmailService,
     private readonly organizationsRepository: OrganizationsRepository,
     private readonly membershipsRepository: MembershipsRepository,
-    private readonly projectsRepository: ProjectsRepository,
     private readonly emailRepository: EmailRepository,
     @Inject(AUTH_SERVICE)
     private readonly authService: AuthService,
     private readonly usersRepository: UsersRepository,
+    private readonly teardown: OrganizationTeardown,
+    private readonly projectRows: ProjectRowsService,
   ) {}
 
   /**
@@ -481,9 +484,64 @@ export class UsersService {
       }
     }
 
-    // Orchestrate cross-repository cleanup before deleting user
-    await this.membershipsRepository.removeUserMemberships(user.id);
-    await this.projectsRepository.deleteUserProjects(user.id);
-    await this.usersRepository.deleteUser(user.id);
+    const deleted = await this.organizationsRepository.runInTransaction(
+      async (manager) => {
+        const orgs: { id: string; name: string; personal: boolean }[] =
+          await manager.query(
+            `SELECT o.id, o.name, o.personal FROM organization o
+             JOIN organization_memberships m ON m."organizationId" = o.id
+             WHERE m."userId" = $1
+             UNION
+             SELECT o.id, o.name, o.personal FROM organization o
+             WHERE o.personal AND o."createdById" = $1
+             ORDER BY id`,
+            [user.id],
+          );
+        // Same lock as leaveOrg, taken in id order so two deletions cannot deadlock
+        for (const org of orgs) {
+          await this.organizationsRepository.lockOrganization(org.id, manager);
+        }
+
+        const lastOwnerOf: string[] = [];
+        for (const org of orgs.filter((o) => !o.personal)) {
+          const ownerIds = await this.membershipsRepository.getOwnerIds(
+            org.id,
+            manager,
+          );
+          if (ownerIds.length > 0 && ownerIds.every((id) => id === user.id)) {
+            lastOwnerOf.push(org.name);
+          }
+        }
+        if (lastOwnerOf.length > 0) {
+          throw new CannotLeaveAsOwner(lastOwnerOf);
+        }
+
+        // The personal organization goes with its user, as deleteOrg removes one
+        const removed: { orgId: string; projectIds: string[] }[] = [];
+        for (const org of orgs.filter((o) => o.personal)) {
+          const projectIds = await this.teardown.deleteContents(
+            org.id,
+            manager,
+          );
+          await manager.query(
+            `DELETE FROM organization_memberships WHERE "organizationId" = $1`,
+            [org.id],
+          );
+          await this.organizationsRepository.deleteOrganization(
+            org.id,
+            manager,
+          );
+          removed.push({ orgId: org.id, projectIds });
+        }
+
+        // Memberships and the user's own rows cascade; what they added to shared organizations stays
+        await manager.delete(User, { id: user.id });
+        return removed;
+      },
+    );
+
+    for (const { orgId, projectIds } of deleted) {
+      await this.projectRows.removeFolders(orgId, projectIds);
+    }
   }
 }

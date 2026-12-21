@@ -117,7 +117,7 @@ export class Project {
   @OneToMany("File", "project")
   files!: Relation<File[]>;
 
-  @ManyToOne("User", "projects_imported")
+  @ManyToOne("User", "projects_imported", { onDelete: "SET NULL" })
   @ApiProperty()
   @Expose()
   added_by!: Relation<User>;
