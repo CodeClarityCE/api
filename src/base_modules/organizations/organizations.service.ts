@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { plainToInstance } from "class-transformer";
+import type { EntityManager } from "typeorm";
 
 import { AuthenticatedUser } from "src/base_modules/auth/auth.types";
 import { Email, EmailType } from "src/base_modules/email/email.entity";
@@ -277,6 +278,9 @@ export class OrganizationsService {
     const inviter = await this.usersRepository.getUserById(user.userId, {});
 
     const org = await this.organizationsRepository.getOrganizationById(orgId);
+    if (org.personal) {
+      throw new PersonalOrgCannotBeModified();
+    }
 
     const activationToken = await genRandomString(64);
     const activationTokenhash = await hash(activationToken, {});
@@ -498,6 +502,10 @@ export class OrganizationsService {
       emailDigest,
       user,
     );
+    // An invitation sent before the organization became personal is not honoured
+    if (invitation.organization.personal) {
+      throw new PersonalOrgCannotBeModified();
+    }
 
     const membership = new OrganizationMemberships();
     membership.joined_on = new Date();
@@ -628,36 +636,55 @@ export class OrganizationsService {
       throw new CannotRevokeOwnMembership();
     }
 
-    const org = await this.organizationsRepository.getOrganizationById(orgId);
-    if (org.personal) {
-      throw new PersonalOrgCannotBeModified();
-    }
-
-    let membership: OrganizationMemberships;
-    try {
-      membership =
-        await this.membershipsRepository.getMembershipByOrganizationAndUser(
+    const membership = await this.organizationsRepository.runInTransaction(
+      async (manager) => {
+        // Same lock as leaveOrg, so removals and leaves of one organization run one at a time
+        const org = await this.organizationsRepository.lockOrganization(
           orgId,
-          user_id_to_remove,
-          { user: true },
+          manager,
         );
-    } catch (err) {
-      if (err instanceof EntityNotFound) {
-        throw new NotAMember();
-      }
-      throw err;
-    }
+        if (org.personal) {
+          throw new PersonalOrgCannotBeModified();
+        }
+        // Checked again: the caller may have been removed while this request waited.
+        await this.membershipsRepository.hasRequiredRole(
+          orgId,
+          user.userId,
+          MemberRole.ADMIN,
+          manager,
+        );
 
-    // An admin cannot remove someone with a higher role, such as an owner.
-    const actor = await this.membershipsRepository.getMembershipRole(
-      orgId,
-      user.userId,
+        let target: OrganizationMemberships;
+        try {
+          target =
+            await this.membershipsRepository.getMembershipByOrganizationAndUser(
+              orgId,
+              user_id_to_remove,
+              { user: true },
+              manager,
+            );
+        } catch (err) {
+          if (err instanceof EntityNotFound) {
+            throw new NotAMember();
+          }
+          throw err;
+        }
+
+        // An admin cannot remove someone with a higher role, such as an owner.
+        const actor = await this.membershipsRepository.getMembershipRole(
+          orgId,
+          user.userId,
+          manager,
+        );
+        if (isMemberRoleLessThan(actor.role, target.role)) {
+          throw new NotAuthorized();
+        }
+
+        await this.membershipsRepository.removeMemberships([target], manager);
+        await this.moveDefaultOrganization(user_id_to_remove, orgId, manager);
+        return target;
+      },
     );
-    if (isMemberRoleLessThan(actor.role, membership.role)) {
-      throw new NotAuthorized();
-    }
-
-    await this.membershipsRepository.removeMemberships([membership]);
 
     await this.organizationLoggerService.addAuditLog(
       ActionType.OrganizationMembershipRevoked,
@@ -716,6 +743,7 @@ export class OrganizationsService {
         orgId,
         manager,
       );
+      await this.moveDefaultOrganization(user.userId, orgId, manager);
     });
 
     await this.organizationLoggerService.addAuditLog(
@@ -723,6 +751,28 @@ export class OrganizationsService {
       `The User ${leaver.email} left the organization.`,
       orgId,
       user.userId,
+    );
+  }
+
+  /**
+   * Point a user who no longer belongs to an organization at another of theirs, if it was their default:
+   * their personal organization, else the one they joined first.
+   */
+  private async moveDefaultOrganization(
+    userId: string,
+    orgId: string,
+    manager: EntityManager,
+  ): Promise<void> {
+    await manager.query(
+      `UPDATE "user" u SET default_org = COALESCE(
+         (SELECT o.id FROM organization o
+          WHERE o.personal AND o."createdById" = u.id AND o.id <> $2
+          ORDER BY o.created_on LIMIT 1),
+         (SELECT m."organizationId" FROM organization_memberships m
+          WHERE m."userId" = u.id AND m."organizationId" <> $2
+          ORDER BY m.joined_on LIMIT 1))
+       WHERE u.id = $1 AND u.default_org = $2`,
+      [userId, orgId],
     );
   }
 

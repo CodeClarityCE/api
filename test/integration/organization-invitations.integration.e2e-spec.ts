@@ -238,6 +238,56 @@ describe("Organization invitations (e2e)", () => {
     });
   });
 
+  describe("in a personal organization", () => {
+    async function makePersonal(): Promise<void> {
+      await testHelper
+        .getDataSource()
+        .query("UPDATE organization SET personal = true WHERE id = $1", [
+          owner.organization.id,
+        ]);
+    }
+
+    it("refuses to invite anyone", async () => {
+      await makePersonal();
+
+      const response = await testHelper.makeAuthenticatedRequest(
+        "POST",
+        `/org/${owner.organization.id}/create_invite`,
+        owner.accessToken,
+        { user_email: "invitee@invites.com", role: MemberRole.ADMIN },
+      );
+
+      expect(response.statusCode).toBe(400);
+      expect(response.json().error_code).toBe("PersonalOrgCannotBeModified");
+      expect(sentInvites).toEqual([]);
+      expect(
+        await testHelper.getDataSource().getRepository(Invitation).count(),
+      ).toBe(0);
+    });
+
+    it("refuses to accept an invitation sent before", async () => {
+      const { token, digest } = await invite();
+      await makePersonal();
+
+      const response = await testHelper.makeAuthenticatedRequest(
+        "POST",
+        `/org/${owner.organization.id}/join`,
+        invitee.accessToken,
+        { token, email_digest: digest },
+      );
+
+      expect(response.statusCode).toBe(400);
+      expect(response.json().error_code).toBe("PersonalOrgCannotBeModified");
+      const joined = await testHelper
+        .getDataSource()
+        .query(
+          `SELECT 1 FROM organization_memberships WHERE "organizationId" = $1 AND "userId" = $2`,
+          [owner.organization.id, invitee.user.id],
+        );
+      expect(joined).toHaveLength(0);
+    });
+  });
+
   describe("GET /org/:id/invitations", () => {
     function list(user: TestUser): Promise<any> {
       return testHelper.makeAuthenticatedRequest(

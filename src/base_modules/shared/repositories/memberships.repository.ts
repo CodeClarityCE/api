@@ -187,8 +187,12 @@ export class MembershipsRepository {
     organizationId: string,
     userId: string,
     relations?: object,
+    manager?: EntityManager,
   ): Promise<OrganizationMemberships> {
-    const membership = await this.membershipRepository.findOne({
+    const repo =
+      manager?.getRepository(OrganizationMemberships) ??
+      this.membershipRepository;
+    const membership = await repo.findOne({
       where: {
         organization: { id: organizationId },
         user: { id: userId },
