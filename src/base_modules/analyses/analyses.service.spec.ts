@@ -225,6 +225,7 @@ describe("AnalysesService", () => {
             runInTransaction: jest.fn(),
             getScheduledAnalysesByProjectId: jest.fn(),
             getAllByAnalysisId: jest.fn(),
+            getLastDefaultBranchAnalysis: jest.fn(),
           },
         },
         {
@@ -355,6 +356,45 @@ describe("AnalysesService", () => {
       expect(save.mock.calls[0]![0].config["vuln-finder"]).toEqual({
         other: 1,
       });
+    });
+
+    it("starts a re-analysis without the backend's progress keys", async () => {
+      jest.spyOn(membershipsRepository, "hasRequiredRole").mockResolvedValue();
+      jest
+        .spyOn(projectsRepository, "doesProjectBelongToOrg")
+        .mockResolvedValue();
+      jest
+        .spyOn(analysesRepository, "getLastDefaultBranchAnalysis")
+        .mockResolvedValue({
+          analyzer: mockAnalyzer,
+          branch: "main",
+          config: {
+            step1: { option1: "custom-value" },
+            package_imports_done: { JS: "2026-12-01T00:00:00Z" },
+            package_follower_started_on: "2026-12-01T00:00:00Z",
+            package_import_resends: 2,
+          },
+        } as any);
+      jest
+        .spyOn(analyzersRepository, "getAnalyzerById")
+        .mockResolvedValue(mockAnalyzer as any);
+      jest
+        .spyOn(projectsRepository, "getProjectById")
+        .mockResolvedValue(mockProject as any);
+      jest
+        .spyOn(usersRepository, "getUserById")
+        .mockResolvedValue(mockCreator as any);
+      jest
+        .spyOn(organizationsRepository, "getOrganizationById")
+        .mockResolvedValue(mockOrganization as any);
+      const save = jest
+        .spyOn(analysesRepository, "saveAnalysis")
+        .mockResolvedValue(mockAnalysis);
+
+      await service.reanalyse("org-123", "project-123", mockUser);
+
+      const config = save.mock.calls[0]![0].config;
+      expect(Object.keys(config)).toEqual(["step1"]);
     });
 
     it("refuses an analyzer whose CodeQL is off, saving and queuing nothing", async () => {

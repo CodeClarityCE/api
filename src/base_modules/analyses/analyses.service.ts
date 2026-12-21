@@ -72,10 +72,19 @@ interface AnalysisResultRecord {
 }
 
 // Vulnerability policies are retired (ADR 0028): old clients may still send the key.
+// Config keys the dispatcher and package follower write while an analysis runs.
+const BACKEND_PROGRESS_KEYS = [
+  "package_imports_done",
+  "package_follower_started_on",
+  "package_import_resends",
+] as const;
+
 function dropRetiredConfig(
   config: Record<string, Record<string, unknown>>,
 ): void {
   delete config["vuln-finder"]?.["vulnerabilityPolicy"];
+  // A new analysis must not inherit another one's progress (a re-analysis copies its config)
+  for (const key of BACKEND_PROGRESS_KEYS) delete config[key];
 }
 
 @Injectable()
