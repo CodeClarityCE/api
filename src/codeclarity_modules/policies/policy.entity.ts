@@ -46,7 +46,7 @@ export class Policy {
   @ManyToMany(() => Organization, (organization) => organization.policies)
   organizations!: Relation<Organization[]>;
 
-  @ManyToOne(() => User, (user) => user.policies)
+  @ManyToOne(() => User, (user) => user.policies, { onDelete: "SET NULL" })
   created_by!: Relation<User>;
 
   @ManyToMany(() => Analysis, (analysis) => analysis.policies)

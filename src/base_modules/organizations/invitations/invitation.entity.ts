@@ -53,7 +53,7 @@ export class Invitation {
 
   @ApiProperty()
   @Expose()
-  @ManyToOne("User", "invitations")
+  @ManyToOne("User", "invitations", { onDelete: "CASCADE" })
   user!: Relation<User>;
 
   // Null once the inviter's account is deleted.

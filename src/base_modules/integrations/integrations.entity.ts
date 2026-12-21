@@ -105,6 +105,6 @@ export class Integration {
   @OneToMany("Analysis", "integration")
   analyses!: Relation<Analysis[]>;
 
-  @ManyToOne("User", "integrations_owned")
+  @ManyToOne("User", "integrations_owned", { onDelete: "SET NULL" })
   owner!: Relation<User>;
 }

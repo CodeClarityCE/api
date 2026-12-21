@@ -5,17 +5,12 @@ import { Repository } from "typeorm";
 import { User } from "src/base_modules/users/users.entity";
 import { EntityNotFound, UserDoesNotExist } from "src/types/error.types";
 
-import { OrganizationsRepository } from "../organizations/organizations.repository";
-import { ProjectsRepository } from "../shared/repositories";
-
 /**
  * This service offers methods for working with users
  */
 @Injectable()
 export class UsersRepository {
   constructor(
-    private readonly organizationsRepository: OrganizationsRepository,
-    private readonly projectsRepository: ProjectsRepository,
     @InjectRepository(User, "codeclarity")
     private userRepository: Repository<User>,
   ) {}
@@ -61,11 +56,5 @@ export class UsersRepository {
 
   async saveUser(user: User): Promise<User> {
     return this.userRepository.save(user);
-  }
-
-  async deleteUser(userId: string): Promise<void> {
-    await this.organizationsRepository.removeUserMemberships(userId);
-    await this.projectsRepository.deleteUserProjects(userId);
-    await this.userRepository.delete(userId);
   }
 }

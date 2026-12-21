@@ -190,16 +190,6 @@ export class ProjectsRepository {
   }
 
   /**
-   * Delete all projects added by a user.
-   */
-  async deleteUserProjects(userId: string): Promise<void> {
-    const projects = await this.projectRepository.find({
-      where: { added_by: { id: userId } },
-    });
-    await this.projectRepository.remove(projects);
-  }
-
-  /**
    * Save a project entity.
    */
   async saveProject(project: Project): Promise<Project> {

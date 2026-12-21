@@ -58,16 +58,6 @@ export class MembershipsRepository {
   }
 
   /**
-   * Remove all memberships for a user.
-   */
-  async removeUserMemberships(userId: string): Promise<void> {
-    const memberships = await this.membershipRepository.find({
-      where: { user: { id: userId } },
-    });
-    await this.membershipRepository.remove(memberships);
-  }
-
-  /**
    * Ids of the users who own an organization, read in the caller's transaction.
    */
   async getOwnerIds(

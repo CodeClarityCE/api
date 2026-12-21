@@ -35,6 +35,6 @@ export class Email {
   @Column("timestamptz", { nullable: true })
   ttl!: Date;
 
-  @ManyToOne("User", "mails")
+  @ManyToOne("User", "mails", { onDelete: "CASCADE" })
   user!: Relation<User>;
 }

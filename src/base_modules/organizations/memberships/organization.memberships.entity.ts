@@ -31,7 +31,9 @@ export class OrganizationMemberships {
 
   @ApiProperty()
   @Expose()
-  @ManyToOne(() => User, (user) => user.organizationMemberships)
+  @ManyToOne(() => User, (user) => user.organizationMemberships, {
+    onDelete: "CASCADE",
+  })
   public user!: User;
 
   @ApiProperty()

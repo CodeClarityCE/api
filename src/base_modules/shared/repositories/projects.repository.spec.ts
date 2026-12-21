@@ -267,36 +267,6 @@ describe("ProjectsRepository", () => {
     });
   });
 
-  describe("deleteUserProjects", () => {
-    it("should delete all projects added by user", async () => {
-      // Arrange
-      const userProjects = [mockProject, { ...mockProject, id: "project-456" }];
-      mockProjectRepository.find.mockResolvedValue(userProjects);
-      mockProjectRepository.remove.mockResolvedValue(userProjects);
-
-      // Act
-      await projectsRepository.deleteUserProjects("user-123");
-
-      // Assert
-      expect(mockProjectRepository.find).toHaveBeenCalledWith({
-        where: { added_by: { id: "user-123" } },
-      });
-      expect(mockProjectRepository.remove).toHaveBeenCalledWith(userProjects);
-    });
-
-    it("should handle user with no projects", async () => {
-      // Arrange
-      mockProjectRepository.find.mockResolvedValue([]);
-      mockProjectRepository.remove.mockResolvedValue([]);
-
-      // Act
-      await projectsRepository.deleteUserProjects("user-123");
-
-      // Assert
-      expect(mockProjectRepository.remove).toHaveBeenCalledWith([]);
-    });
-  });
-
   describe("saveProject", () => {
     it("should save and return project", async () => {
       // Arrange

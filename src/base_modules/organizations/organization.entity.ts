@@ -104,7 +104,7 @@ export class Organization {
   // Foreign keys
   @ApiProperty()
   @Expose()
-  @ManyToOne("User", "organizations_created")
+  @ManyToOne("User", "organizations_created", { onDelete: "SET NULL" })
   created_by!: Relation<User>;
 
   @OneToMany("Invitation", "organization")

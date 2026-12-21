@@ -3,9 +3,6 @@ import { getRepositoryToken } from "@nestjs/typeorm";
 
 import { EntityNotFound, UserDoesNotExist } from "src/types/error.types";
 
-import { OrganizationsRepository } from "../organizations/organizations.repository";
-import { ProjectsRepository } from "../shared/repositories";
-
 import { User } from "./users.entity";
 import { UsersRepository } from "./users.repository";
 
@@ -53,14 +50,6 @@ describe("UsersRepository", () => {
     delete: jest.fn(),
   };
 
-  const mockOrganizationsRepository = {
-    removeUserMemberships: jest.fn(),
-  };
-
-  const mockProjectsRepository = {
-    deleteUserProjects: jest.fn(),
-  };
-
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -68,14 +57,6 @@ describe("UsersRepository", () => {
         {
           provide: getRepositoryToken(User, "codeclarity"),
           useValue: mockUserRepository,
-        },
-        {
-          provide: OrganizationsRepository,
-          useValue: mockOrganizationsRepository,
-        },
-        {
-          provide: ProjectsRepository,
-          useValue: mockProjectsRepository,
         },
       ],
     }).compile();
@@ -225,110 +206,6 @@ describe("UsersRepository", () => {
       // Assert
       expect(mockUserRepository.save).toHaveBeenCalledWith(partialUser);
       expect(result).toEqual(mockUser);
-    });
-  });
-
-  describe("deleteUser", () => {
-    it("should delete user and related data", async () => {
-      // Arrange
-      mockOrganizationsRepository.removeUserMemberships.mockResolvedValue(
-        undefined,
-      );
-      mockProjectsRepository.deleteUserProjects.mockResolvedValue(undefined);
-      mockUserRepository.delete.mockResolvedValue({ affected: 1, raw: {} });
-
-      // Act
-      await usersRepository.deleteUser("user-123");
-
-      // Assert
-      expect(
-        mockOrganizationsRepository.removeUserMemberships,
-      ).toHaveBeenCalledWith("user-123");
-      expect(mockProjectsRepository.deleteUserProjects).toHaveBeenCalledWith(
-        "user-123",
-      );
-      expect(mockUserRepository.delete).toHaveBeenCalledWith("user-123");
-    });
-
-    it("should call delete operations in correct order", async () => {
-      // Arrange
-      const callOrder: string[] = [];
-      mockOrganizationsRepository.removeUserMemberships.mockImplementation(
-        () => {
-          callOrder.push("removeUserMemberships");
-          return Promise.resolve();
-        },
-      );
-      mockProjectsRepository.deleteUserProjects.mockImplementation(() => {
-        callOrder.push("deleteUserProjects");
-        return Promise.resolve();
-      });
-      mockUserRepository.delete.mockImplementation(() => {
-        callOrder.push("deleteUser");
-        return Promise.resolve({ affected: 1, raw: {} });
-      });
-
-      // Act
-      await usersRepository.deleteUser("user-123");
-
-      // Assert
-      expect(callOrder).toEqual([
-        "removeUserMemberships",
-        "deleteUserProjects",
-        "deleteUser",
-      ]);
-    });
-
-    it("should handle errors in membership removal", async () => {
-      // Arrange
-      const error = new Error("Failed to remove memberships");
-      mockOrganizationsRepository.removeUserMemberships.mockRejectedValue(
-        error,
-      );
-
-      // Act & Assert
-      await expect(usersRepository.deleteUser("user-123")).rejects.toThrow(
-        error,
-      );
-      expect(mockProjectsRepository.deleteUserProjects).not.toHaveBeenCalled();
-      expect(mockUserRepository.delete).not.toHaveBeenCalled();
-    });
-
-    it("should handle errors in project deletion", async () => {
-      // Arrange
-      const error = new Error("Failed to delete projects");
-      mockOrganizationsRepository.removeUserMemberships.mockResolvedValue(
-        undefined,
-      );
-      mockProjectsRepository.deleteUserProjects.mockRejectedValue(error);
-
-      // Act & Assert
-      await expect(usersRepository.deleteUser("user-123")).rejects.toThrow(
-        error,
-      );
-      expect(
-        mockOrganizationsRepository.removeUserMemberships,
-      ).toHaveBeenCalled();
-      expect(mockUserRepository.delete).not.toHaveBeenCalled();
-    });
-
-    it("should handle errors in user deletion", async () => {
-      // Arrange
-      const error = new Error("Failed to delete user");
-      mockOrganizationsRepository.removeUserMemberships.mockResolvedValue(
-        undefined,
-      );
-      mockProjectsRepository.deleteUserProjects.mockResolvedValue(undefined);
-      mockUserRepository.delete.mockRejectedValue(error);
-
-      // Act & Assert
-      await expect(usersRepository.deleteUser("user-123")).rejects.toThrow(
-        error,
-      );
-      expect(
-        mockOrganizationsRepository.removeUserMemberships,
-      ).toHaveBeenCalled();
-      expect(mockProjectsRepository.deleteUserProjects).toHaveBeenCalled();
     });
   });
 

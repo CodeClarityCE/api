@@ -3,7 +3,6 @@ import { Test, type TestingModule } from "@nestjs/testing";
 import {
   MembershipsRepository,
   OrganizationsRepository,
-  ProjectsRepository,
   UsersRepository,
 } from "src/base_modules/shared/repositories";
 import { EmailAlreadyExists, NotAuthorized } from "src/types/error.types";
@@ -31,13 +30,15 @@ import {
   type OrganizationMemberships,
 } from "../organizations/memberships/organization.memberships.entity";
 import type { Organization } from "../organizations/organization.entity";
+import { OrganizationTeardown } from "../organizations/organization-teardown";
+import { ProjectRowsService } from "../projects/project-rows.service";
 
 import type {
   UserCreateBody,
   UserPasswordPatchBody,
   UserPatchBody,
 } from "./user.types";
-import type { User } from "./users.entity";
+import { User } from "./users.entity";
 import {
   CannotPerformActionOnSocialAccount,
   FailedToSendAccountRegistrationVerificationEmail,
@@ -145,10 +146,22 @@ describe("UsersService", () => {
     user: mockUser,
   } as Email;
 
+  // The transaction manager the delete runs its queries and the user delete on.
+  let txManager: { query: jest.Mock; delete: jest.Mock };
+
   beforeEach(async () => {
+    txManager = {
+      query: jest.fn().mockResolvedValue([]),
+      delete: jest.fn().mockResolvedValue(undefined),
+    };
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         UsersService,
+        {
+          provide: OrganizationTeardown,
+          useValue: { deleteContents: jest.fn() },
+        },
+        { provide: ProjectRowsService, useValue: { removeFolders: jest.fn() } },
         {
           provide: EmailService,
           useValue: {
@@ -170,20 +183,17 @@ describe("UsersService", () => {
             getOrganizationById: jest.fn(),
             saveOrganization: jest.fn(),
             saveMembership: jest.fn(),
+            lockOrganization: jest.fn(),
+            deleteOrganization: jest.fn(),
+            runInTransaction: jest.fn((work) => work(txManager)),
           },
         },
         {
           provide: MembershipsRepository,
           useValue: {
             hasRequiredRole: jest.fn(),
-            removeUserMemberships: jest.fn().mockResolvedValue(undefined),
+            getOwnerIds: jest.fn().mockResolvedValue([]),
             saveMembership: jest.fn().mockResolvedValue({}),
-          },
-        },
-        {
-          provide: ProjectsRepository,
-          useValue: {
-            deleteUserProjects: jest.fn().mockResolvedValue(undefined),
           },
         },
         {
@@ -203,7 +213,6 @@ describe("UsersService", () => {
             userExistsByEmail: jest.fn().mockResolvedValue(false),
             userExistsByHandle: jest.fn().mockResolvedValue(false),
             saveUser: jest.fn(),
-            deleteUser: jest.fn(),
           },
         },
       ],
@@ -697,7 +706,6 @@ describe("UsersService", () => {
       jest
         .spyOn(authService, "validateCredentials")
         .mockResolvedValue([true, userToDelete]);
-      jest.spyOn(usersRepository, "deleteUser").mockResolvedValue(undefined);
 
       await service.delete(
         "test-user-id",
@@ -710,19 +718,22 @@ describe("UsersService", () => {
         "test@example.com",
         "correct-password",
       );
-      expect(usersRepository.deleteUser).toHaveBeenCalledWith("test-user-id");
+      expect(txManager.delete).toHaveBeenCalledWith(User, {
+        id: "test-user-id",
+      });
     });
 
     it("should delete social user without password", async () => {
       const socialUser = { ...mockUser, social: true };
       jest.spyOn(usersRepository, "getUserById").mockResolvedValue(socialUser);
-      jest.spyOn(usersRepository, "deleteUser").mockResolvedValue(undefined);
 
       await service.delete("test-user-id", mockAuthenticatedUser);
 
       expect(usersRepository.getUserById).toHaveBeenCalledWith("test-user-id");
       expect(authService.validateCredentials).not.toHaveBeenCalled();
-      expect(usersRepository.deleteUser).toHaveBeenCalledWith("test-user-id");
+      expect(txManager.delete).toHaveBeenCalledWith(User, {
+        id: "test-user-id",
+      });
     });
 
     it("should handle @self userId", async () => {
@@ -733,12 +744,13 @@ describe("UsersService", () => {
       jest
         .spyOn(authService, "validateCredentials")
         .mockResolvedValue([true, userToDelete]);
-      jest.spyOn(usersRepository, "deleteUser").mockResolvedValue(undefined);
 
       await service.delete("@self", mockAuthenticatedUser, "correct-password");
 
       expect(usersRepository.getUserById).toHaveBeenCalledWith("test-user-id");
-      expect(usersRepository.deleteUser).toHaveBeenCalledWith("test-user-id");
+      expect(txManager.delete).toHaveBeenCalledWith(User, {
+        id: "test-user-id",
+      });
     });
 
     it("should throw NotAuthorized when userId does not match authenticated user", async () => {
