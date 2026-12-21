@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import { randomUUID } from "crypto";
 
 import { AuthenticatedUser } from "src/base_modules/auth/auth.types";
 import {
@@ -14,6 +15,10 @@ import {
 import { OrganizationLoggerService } from "src/base_modules/organizations/log/organizationLogger.service";
 import { ActionType } from "src/base_modules/organizations/log/orgAuditLog.types";
 import { MemberRole } from "src/base_modules/organizations/memberships/orgMembership.types";
+import {
+  openIntegrationSecret,
+  sealIntegrationSecret,
+} from "src/base_modules/secrets/integration-secrets";
 import {
   IntegrationsRepository,
   MembershipsRepository,
@@ -130,9 +135,13 @@ export class GithubIntegrationService {
     const owner = await this.usersRepository.getUserById(user.userId);
 
     const integration: Integration = new Integration();
+    integration.id = randomUUID();
     integration.integration_type = IntegrationType.VCS;
     integration.integration_provider = IntegrationProvider.GITHUB;
-    integration.access_token = linkGithubCreate.token;
+    integration.access_token_encrypted = sealIntegrationSecret(
+      linkGithubCreate.token,
+      { table: "integration", field: "access_token", rowId: integration.id },
+    );
     integration.token_type = GithubTokenType.CLASSIC_TOKEN;
     integration.invalid = false;
     integration.added_on = new Date();
@@ -211,7 +220,10 @@ export class GithubIntegrationService {
 
     const integration =
       await this.integrationsRepository.getIntegrationById(integrationId);
-    integration.access_token = linkGithubPatch.token;
+    integration.access_token_encrypted = sealIntegrationSecret(
+      linkGithubPatch.token,
+      { table: "integration", field: "access_token", rowId: integration.id },
+    );
     integration.token_type = GithubTokenType.CLASSIC_TOKEN;
     integration.invalid = false;
 
@@ -295,9 +307,19 @@ export class GithubIntegrationService {
       const token = new GithubIntegrationToken(
         this.githubIntegrationTokenService,
         integrationId,
-        integration.access_token,
+        openIntegrationSecret(integration.access_token_encrypted, {
+          table: "integration",
+          field: "access_token",
+          rowId: integration.id,
+        }),
         integration.token_type as GithubTokenType,
-        integration.refresh_token,
+        integration.refresh_token_encrypted
+          ? openIntegrationSecret(integration.refresh_token_encrypted, {
+              table: "integration",
+              field: "refresh_token",
+              rowId: integration.id,
+            })
+          : undefined,
         integration.expiry_date,
       );
 
