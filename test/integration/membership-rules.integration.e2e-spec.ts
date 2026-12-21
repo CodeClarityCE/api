@@ -241,6 +241,113 @@ describe("Membership rules (e2e)", () => {
     });
   });
 
+  describe("DELETE /org/:orgId/members/:userId", () => {
+    function revoke(by: TestUser, target: TestUser): Promise<any> {
+      return testHelper.makeAuthenticatedRequest(
+        "DELETE",
+        `/org/${owner.organization.id}/members/${target.user.id}`,
+        by.accessToken,
+      );
+    }
+
+    // Holds the first revoke after it read the membership to remove, until `release` ends.
+    function holdFirstRevoke(release: () => Promise<void>): Promise<void> {
+      const memberships = testHelper.getApp().get(MembershipsRepository);
+      const read =
+        memberships.getMembershipByOrganizationAndUser.bind(memberships);
+      return new Promise((reached) => {
+        jest
+          .spyOn(memberships, "getMembershipByOrganizationAndUser")
+          .mockImplementationOnce(async (...args) => {
+            const membership = await read(...args);
+            reached();
+            await release();
+            return membership;
+          });
+      });
+    }
+
+    async function ownerEmails(): Promise<string[]> {
+      const rows: { email: string }[] = await testHelper.getDataSource().query(
+        `SELECT u.email FROM organization_memberships m JOIN "user" u ON u.id = m."userId"
+         WHERE m."organizationId" = $1 AND m.role = $2 ORDER BY u.email`,
+        [owner.organization.id, MemberRole.OWNER],
+      );
+      return rows.map((r) => r.email);
+    }
+
+    it("keeps an owner when two owners remove each other at the same time", async () => {
+      const second = await addMember("second@rules.com", MemberRole.OWNER);
+      const held = holdFirstRevoke(waitForBlocked);
+
+      const first = revoke(owner, second);
+      await held;
+      const responses = await Promise.all([first, revoke(second, owner)]);
+
+      expect(responses[0].statusCode).toBe(200);
+      expect(responses[1].statusCode).toBe(403);
+      expect(await ownerEmails()).toEqual(["owner@rules.com"]);
+    });
+  });
+
+  describe("the default organization", () => {
+    async function defaultOrg(user: TestUser): Promise<string | null> {
+      const [row] = await testHelper
+        .getDataSource()
+        .query(`SELECT default_org AS id FROM "user" WHERE id = $1`, [
+          user.user.id,
+        ]);
+      return row.id;
+    }
+
+    // A member of the rules organization with their own organization, defaulting to the rules one.
+    async function memberWithDefault(): Promise<TestUser> {
+      const member = await testHelper.createTestUser({
+        email: "member@rules.com",
+        orgName: "Member Org",
+        role: MemberRole.OWNER,
+      });
+      await testHelper.addMembership(
+        member.user,
+        owner.organization,
+        MemberRole.USER,
+      );
+      await testHelper
+        .getDataSource()
+        .query(`UPDATE "user" SET default_org = $1 WHERE id = $2`, [
+          owner.organization.id,
+          member.user.id,
+        ]);
+      return member;
+    }
+
+    it("moves to another organization when the member leaves", async () => {
+      const member = await memberWithDefault();
+
+      const response = await testHelper.makeAuthenticatedRequest(
+        "POST",
+        `/org/${owner.organization.id}/leave_org`,
+        member.accessToken,
+      );
+
+      expect(response.statusCode).toBe(201);
+      expect(await defaultOrg(member)).toBe(member.organization.id);
+    });
+
+    it("moves to another organization when the member is removed", async () => {
+      const member = await memberWithDefault();
+
+      const response = await testHelper.makeAuthenticatedRequest(
+        "DELETE",
+        `/org/${owner.organization.id}/members/${member.user.id}`,
+        owner.accessToken,
+      );
+
+      expect(response.statusCode).toBe(200);
+      expect(await defaultOrg(member)).toBe(member.organization.id);
+    });
+  });
+
   describe("PATCH /users/:userId/update_default_org", () => {
     function setDefault(
       by: TestUser,
