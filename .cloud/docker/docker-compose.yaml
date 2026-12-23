@@ -22,7 +22,8 @@ services:
       - ../../scripts:/scripts
       - pnpm-store:/pnpm/store
       # Per-container pnpm settings, kept out of api/ so the host doesn't see a sub-workspace.
-      - ../../api/.cloud/docker/pnpm-workspace.yaml:/app/pnpm-workspace.yaml:ro
+      # In / and not /app, where Docker would leave an empty file on the host (codeclarity-dev#567).
+      - ../../api/.cloud/docker/pnpm-workspace.yaml:/pnpm-workspace.yaml:ro
     ports:
       - 9229:9229
       - 3000:3000
@@ -81,7 +82,7 @@ services:
       - api_node_modules:/app/node_modules
       - ../../.cloud/env:/app/env
       - pnpm-store:/pnpm/store
-      - ../../api/.cloud/docker/pnpm-workspace.yaml:/app/pnpm-workspace.yaml:ro
+      - ../../api/.cloud/docker/pnpm-workspace.yaml:/pnpm-workspace.yaml:ro
     depends_on:
       db:
         condition: service_healthy
